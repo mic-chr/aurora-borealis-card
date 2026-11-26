@@ -286,7 +286,7 @@ class AuroraBorealisCard extends HTMLElement {
     const now = Date.now();
     const vals = [2.3, 3, 3.7, 4.3, 5.3, 6.3, 6.7, 5.7, 5, 4.3, 3.7, 3.3, 3, 2.7, 3, 2.3, 2, 2.3, 2, 1.7, 2, 2.3, 2, 1.7, 2, 2.3];
     d.kpSeries = vals.map((v, i) => ({ t: new Date(Math.floor(now / 10800000) * 10800000 + (i - 6) * 10800000), kp: v, kind: i < 7 ? 'observed' : 'predicted' }));
-    d.kp = 6.3; d.bz = -11.4; d.speed = 642; d.density = 9.8;
+    d.kp = 6.3; d.bz = -11.4; d.speed = 642; d.speedAt = new Date();
   }
 
   /* ---------- NOAA-Abruf ---------- */
@@ -306,11 +306,11 @@ class AuroraBorealisCard extends HTMLElement {
       if (!r.ok) throw new Error(p + ' ' + r.status);
       return r.json();
     };
-    const [fc, kp, mag, plasma] = await Promise.allSettled([
+    const [fc, kp, mag, spd] = await Promise.allSettled([
       get('/products/noaa-planetary-k-index-forecast.json'),
       get('/products/noaa-planetary-k-index.json'),
-      get('/products/solar-wind/mag-5-minute.json'),
-      get('/products/solar-wind/plasma-5-minute.json'),
+      get('/products/summary/solar-wind-mag-field.json'),
+      get('/products/summary/solar-wind-speed.json'),
     ]);
     const d = this._d;
     const last = (rows, key) => {
@@ -330,11 +330,14 @@ class AuroraBorealisCard extends HTMLElement {
       const rows = rowsToObjects(kp.value);
       d.kp = last(rows, 'kp_index') ?? last(rows, 'kp');
     }
-    if (mag.status === 'fulfilled') d.bz = last(rowsToObjects(mag.value), 'bz_gsm');
-    if (plasma.status === 'fulfilled') {
-      const rows = rowsToObjects(plasma.value);
-      d.speed = last(rows, 'speed');
-      d.density = last(rows, 'density');
+    // Zusammenfassungs-Dateien: Array mit genau einem Objekt {bz_gsm, bt, time_tag} bzw. {proton_speed, time_tag}
+    if (mag.status === 'fulfilled') {
+      const r = rowsToObjects(mag.value).pop() || {};
+      d.bz = num(r.bz_gsm); d.bt = num(r.bt); d.bzAt = parseTime(r.time_tag);
+    }
+    if (spd.status === 'fulfilled') {
+      const r = rowsToObjects(spd.value).pop() || {};
+      d.speed = num(r.proton_speed); d.speedAt = parseTime(r.time_tag);
     }
     d.noaaAt = new Date();
     this._el.mapImg.src = `${NOAA}/images/aurora-forecast-northern-hemisphere.jpg?_=${Math.floor(Date.now() / 600000)}`;
@@ -450,7 +453,7 @@ class AuroraBorealisCard extends HTMLElement {
 
     const sp = d.speed;
     tiles.push(this._tile('Sonnenwind', sp === null || sp === undefined ? '–' : Math.round(sp), 'km/s',
-      d.density !== null && d.density !== undefined ? `Dichte ${d.density.toFixed(1).replace('.', ',')} p/cm³` : '',
+      sp === null || sp === undefined ? (d.noaaAt ? 'keine Daten' : 'wird geladen …') : d.speedAt ? `Messung ${fmtT(d.speedAt)}` : '',
       sp >= 600 ? '#ff9a3c' : sp >= 450 ? '#ffd54a' : '#46e6a0'));
 
     const cl = d.cloud;
