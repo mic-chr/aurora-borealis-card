@@ -1,26 +1,24 @@
-# Nordlicht-Dashboard Ulsteinvik
-# Neues Dashboard anlegen (Einstellungen → Dashboards → Dashboard hinzufügen),
-# dann ⋮ → "Rohkonfigurationseditor" und diesen Inhalt einfügen.
+# Nordlicht-Dashboard · Nordlys-dashbord · Northern lights dashboard
+# DE: Neues Dashboard anlegen, dann ⋮ → Rohkonfigurationseditor und Inhalt einfügen.
+# NB: Opprett et nytt dashbord, så ⋮ → Rå konfigurasjonseditor og lim inn innholdet.
+# EN: Create a new dashboard, then ⋮ → Raw configuration editor and paste this.
 title: Nordlicht
 views:
   - title: Nordlicht
     path: nordlicht
     icon: mdi:weather-night
     type: sections
-    max_columns: 2
+    max_columns: 4            # breite Displays: bis zu 4 Spalten
     sections:
       - type: grid
-        column_span: 2
+        column_span: 4        # Karte über die volle Breite
         cards:
           - type: custom:aurora-borealis-card
-            title: Nordlicht · Ulsteinvik
-            height: 380
-            # Entitäten sind auf dein System vorbelegt, bei Bedarf überschreiben:
-            # aurora_entity: sensor.aurora_aurora_visibility_synlighet
-            # weather_entity: weather.varmelding_fra_yr_for_ulsteinvik_ulsteinvik
-            # cloud_entity: sensor.dein_wolken_sensor   # optional, in %
-            # demo: true      # simuliert einen starken Sturm zum Ausprobieren
+            # language: auto  # auto | de | nb | en
+            # height: auto    # oder Zahl in px
+            # tiles: [score, kp, bz, wind, clouds, moon, dark, weather]
       - type: grid
+        column_span: 2
         cards:
           - type: weather-forecast
             entity: weather.varmelding_fra_yr_for_ulsteinvik_ulsteinvik
@@ -28,9 +26,10 @@ views:
             show_current: true
             show_forecast: true
       - type: grid
+        column_span: 2
         cards:
           - type: history-graph
-            title: Aurora-Wahrscheinlichkeit (48 h)
+            title: Aurora (48 h)
             hours_to_show: 48
             entities:
               - entity: sensor.aurora_aurora_visibility_synlighet

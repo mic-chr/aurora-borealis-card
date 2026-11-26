@@ -1,14 +1,14 @@
 /*!
- * aurora-borealis-card  –  animiertes Nordlicht-Dashboard für Home Assistant
- * Standort-Standard: Ulsteinvik (62.34 N, 5.85 E)
+ * aurora-borealis-card  v2  –  animated northern-lights dashboard card for Home Assistant
+ * animiertes Nordlicht-Dashboard · animert nordlys-dashbord
  *
- * Datenquellen
- *   - Home Assistant: Aurora-Integration (NOAA), Wetter, Sonne, Mond
- *   - NOAA SWPC (direkt im Browser): Kp-Index + 3-Tage-Prognose, Sonnenwind, Bz, Aurora-Karte
+ * Languages: de · nb · en  (language: auto | de | nb | en)
+ * Defaults point to Ulsteinvik (62.34 N, 5.85 E) – every entity is configurable.
  *
- * Installation: Datei nach /config/www/ kopieren, als Ressource (JavaScript-Modul)
- *               /local/aurora-borealis-card.js?v=1 eintragen, dann
- *               type: custom:aurora-borealis-card
+ * Data: Home Assistant entities + NOAA SWPC (fetched in the browser: Kp, forecast, Bz, solar wind, map)
+ *
+ * Install: HACS → custom repository (category "Dashboard"), then
+ *   type: custom:aurora-borealis-card
  */
 
 const NOAA = 'https://services.swpc.noaa.gov';
@@ -22,34 +22,106 @@ const num = (v) => {
 };
 const mixRgb = (a, b, k) => a.map((v, i) => Math.round(lerp(v, b[i], k)));
 const rgb = (c, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+const tpl = (s, v = {}) => String(s).replace(/\{(\w+)\}/g, (_, k) => (v[k] === undefined || v[k] === null ? '' : v[k]));
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 function seeded(seed) {
   let s = seed >>> 0;
   return () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296;
 }
 
-const MOON_DE = {
-  new_moon: 'Neumond',
-  waxing_crescent: 'Zunehmende Sichel',
-  first_quarter: 'Erstes Viertel',
-  waxing_gibbous: 'Zunehmender Mond',
-  full_moon: 'Vollmond',
-  waning_gibbous: 'Abnehmender Mond',
-  last_quarter: 'Letztes Viertel',
-  waning_crescent: 'Abnehmende Sichel',
+/* ------------------------------------------------------------------ */
+/* Translations                                                        */
+/* ------------------------------------------------------------------ */
+const I18N = {
+  de: {
+    locale: 'de-DE', name: 'Deutsch',
+    title: 'Nordlicht', chip: 'Nordlicht-Warnung', cap: 'Aurora-Wahrscheinlichkeit (NOAA)',
+    chartTitle: 'Kp-Index · Verlauf & 3-Tage-Prognose', mapTitle: 'Aurora-Vorhersage Nordhalbkugel (NOAA OVATION)',
+    footer: 'Daten: NOAA SWPC · Home Assistant · Faustregel für {loc}: am Nordhorizont ab etwa Kp 3–4 möglich, über Kopf erst bei starken Stürmen.',
+    mapAlt: 'NOAA Aurora-Vorhersage', loadingForecast: 'Prognose wird von NOAA geladen …', loading: 'wird geladen …', noData: 'keine Daten', now: 'JETZT',
+    tiles: { score: 'Sicht-Score', kp: 'Kp-Index', bz: 'Bz-Magnetfeld', wind: 'Sonnenwind', clouds: 'Wolken', moon: 'Mond', dark: 'Dunkelheit', weather: 'Wetter' },
+    scoreSub: 'Aktivität × klar × dunkel × Mond', stormG: 'Geomagnetischer Sturm {g}', kpCalm: 'Ruhig', kpUnrest: 'Unruhig',
+    bzSouth: 'Südwärts – Tor offen ✓', bzSlight: 'Leicht südwärts', bzNorth: 'Nordwärts – eher ruhig', measured: 'Messung {t}',
+    illuminated: '% beleuchtet', sunDeg: '° Sonne', rise: 'Aufgang {t}', set: 'Untergang {t}', windSub: 'Wind {w} {u}', humSub: '{h} % rF',
+    phases: { day: 'Tag', civil: 'Bürgerl. Dämmerung', nautical: 'Naut. Dämmerung', astro: 'Astron. Dämmerung', night: 'Nacht' },
+    tooLight: 'Noch zu hell', sunUp: 'Sonne über dem Horizont', darkFrom: 'dunkel ab ca. {t}', twilight: 'Dämmerung – noch nicht dunkel genug',
+    activeCloudy: 'Aktiv – aber bewölkt', vNone: 'Keine Chance', vUnlikely: 'Unwahrscheinlich', vPossible: 'Möglich', vGood: 'Gute Chancen', vGo: 'Jetzt rausgehen!',
+    subQuiet: 'Geomagnetisch ruhig – derzeit kein Nordlicht erwartet', subClouds: 'Wolken ({c} %) verdecken den Himmel',
+    subNotDark: 'Noch nicht richtig dunkel – später erneut prüfen', subMoon: 'Heller Mond stört etwas – Blick nach Norden, weg vom Mond',
+    subClear: 'Klarer, dunkler Himmel – Blick nach Norden',
+    moon: { new_moon: 'Neumond', waxing_crescent: 'Zunehmende Sichel', first_quarter: 'Erstes Viertel', waxing_gibbous: 'Zunehmender Mond', full_moon: 'Vollmond', waning_gibbous: 'Abnehmender Mond', last_quarter: 'Letztes Viertel', waning_crescent: 'Abnehmende Sichel' },
+    cond: { 'clear-night': 'Klar', sunny: 'Sonnig', cloudy: 'Bedeckt', partlycloudy: 'Teils bewölkt', rainy: 'Regen', pouring: 'Starkregen', snowy: 'Schnee', 'snowy-rainy': 'Schneeregen', fog: 'Nebel', windy: 'Windig', 'windy-variant': 'Windig', lightning: 'Gewitter', 'lightning-rainy': 'Gewitter', hail: 'Hagel', exceptional: 'Außergewöhnlich' },
+    ed: { language: 'Sprache', title: 'Titel (leer = automatisch)', location: 'Ort (für Titel & Fußzeile)', tiles: 'Angezeigte Kacheln', show_chart: 'Kp-Diagramm', show_map: 'Aurora-Karte', show_footer: 'Fußzeile', show_clock: 'Uhrzeit', height: 'Höhe der Szene in px (leer = automatisch)',
+      aurora_entity: 'Aurora-Wahrscheinlichkeit (Sensor, %)', aurora_alert_entity: 'Aurora-Warnung (binary_sensor)', weather_entity: 'Wetter-Entität (Wolken, Temperatur, Wind)', forecast_entity: 'Zweite Wetter-Entität (Fallback)',
+      cloud_entity: 'Wolken-Sensor in % (optional)', temp_entity: 'Temperatur-Sensor (optional)', wind_entity: 'Wind-Sensor (optional)', humidity_entity: 'Luftfeuchte-Sensor (optional)', moon_entity: 'Mond-Sensor', sun_entity: 'Sonne (sun.sun)',
+      kp_entity: 'Kp-Sensor (optional, sonst NOAA)', bz_entity: 'Bz-Sensor (optional, sonst NOAA)', speed_entity: 'Sonnenwind-Sensor (optional, sonst NOAA)' },
+    langAuto: 'Automatisch',
+  },
+  nb: {
+    locale: 'nb-NO', name: 'Norsk',
+    title: 'Nordlys', chip: 'Nordlysvarsel', cap: 'Nordlys-sannsynlighet (NOAA)',
+    chartTitle: 'Kp-indeks · historikk og 3-dagersvarsel', mapTitle: 'Nordlysvarsel for den nordlige halvkule (NOAA OVATION)',
+    footer: 'Data: NOAA SWPC · Home Assistant · Tommelfingerregel for {loc}: mot nordhorisonten fra ca. Kp 3–4, rett over hodet først ved sterke stormer.',
+    mapAlt: 'NOAA nordlysvarsel', loadingForecast: 'Varselet lastes fra NOAA …', loading: 'laster …', noData: 'ingen data', now: 'NÅ',
+    tiles: { score: 'Siktscore', kp: 'Kp-indeks', bz: 'Bz-magnetfelt', wind: 'Solvind', clouds: 'Skyer', moon: 'Måne', dark: 'Mørke', weather: 'Vær' },
+    scoreSub: 'Aktivitet × klart × mørkt × måne', stormG: 'Geomagnetisk storm {g}', kpCalm: 'Rolig', kpUnrest: 'Urolig',
+    bzSouth: 'Sørover – porten er åpen ✓', bzSlight: 'Svakt sørover', bzNorth: 'Nordover – ganske rolig', measured: 'Målt {t}',
+    illuminated: '% belyst', sunDeg: '° sol', rise: 'Soloppgang {t}', set: 'Solnedgang {t}', windSub: 'Vind {w} {u}', humSub: '{h} % RF',
+    phases: { day: 'Dag', civil: 'Borgerlig skumring', nautical: 'Nautisk skumring', astro: 'Astronomisk skumring', night: 'Natt' },
+    tooLight: 'Fortsatt for lyst', sunUp: 'Sola er over horisonten', darkFrom: 'mørkt fra ca. {t}', twilight: 'Skumring – ikke mørkt nok ennå',
+    activeCloudy: 'Aktivt – men skyet', vNone: 'Ingen sjanse', vUnlikely: 'Usannsynlig', vPossible: 'Mulig', vGood: 'God sjanse', vGo: 'Gå ut nå!',
+    subQuiet: 'Geomagnetisk rolig – ikke ventet nordlys nå', subClouds: 'Skyer ({c} %) dekker himmelen',
+    subNotDark: 'Ikke helt mørkt ennå – sjekk igjen senere', subMoon: 'Sterk måne forstyrrer litt – se mot nord, bort fra månen',
+    subClear: 'Klar, mørk himmel – se mot nord',
+    moon: { new_moon: 'Nymåne', waxing_crescent: 'Tiltakende månesigd', first_quarter: 'Første kvarter', waxing_gibbous: 'Tiltakende måne', full_moon: 'Fullmåne', waning_gibbous: 'Avtagende måne', last_quarter: 'Siste kvarter', waning_crescent: 'Avtagende månesigd' },
+    cond: { 'clear-night': 'Klart', sunny: 'Sol', cloudy: 'Overskyet', partlycloudy: 'Delvis skyet', rainy: 'Regn', pouring: 'Styrtregn', snowy: 'Snø', 'snowy-rainy': 'Sludd', fog: 'Tåke', windy: 'Vind', 'windy-variant': 'Vind', lightning: 'Torden', 'lightning-rainy': 'Torden', hail: 'Hagl', exceptional: 'Ekstremt' },
+    ed: { language: 'Språk', title: 'Tittel (tom = automatisk)', location: 'Sted (for tittel og bunntekst)', tiles: 'Viste felt', show_chart: 'Kp-diagram', show_map: 'Nordlyskart', show_footer: 'Bunntekst', show_clock: 'Klokke', height: 'Høyde på scenen i px (tom = automatisk)',
+      aurora_entity: 'Nordlys-sannsynlighet (sensor, %)', aurora_alert_entity: 'Nordlysvarsel (binary_sensor)', weather_entity: 'Vær-entitet (skyer, temperatur, vind)', forecast_entity: 'Andre vær-entitet (reserve)',
+      cloud_entity: 'Skysensor i % (valgfri)', temp_entity: 'Temperatursensor (valgfri)', wind_entity: 'Vindsensor (valgfri)', humidity_entity: 'Fuktighetssensor (valgfri)', moon_entity: 'Månesensor', sun_entity: 'Sol (sun.sun)',
+      kp_entity: 'Kp-sensor (valgfri, ellers NOAA)', bz_entity: 'Bz-sensor (valgfri, ellers NOAA)', speed_entity: 'Solvind-sensor (valgfri, ellers NOAA)' },
+    langAuto: 'Automatisk',
+  },
+  en: {
+    locale: 'en-GB', name: 'English',
+    title: 'Northern lights', chip: 'Aurora alert', cap: 'Aurora probability (NOAA)',
+    chartTitle: 'Kp index · history & 3-day forecast', mapTitle: 'Aurora forecast, northern hemisphere (NOAA OVATION)',
+    footer: 'Data: NOAA SWPC · Home Assistant · Rule of thumb for {loc}: on the northern horizon from about Kp 3–4, overhead only in strong storms.',
+    mapAlt: 'NOAA aurora forecast', loadingForecast: 'Loading forecast from NOAA …', loading: 'loading …', noData: 'no data', now: 'NOW',
+    tiles: { score: 'View score', kp: 'Kp index', bz: 'Bz field', wind: 'Solar wind', clouds: 'Clouds', moon: 'Moon', dark: 'Darkness', weather: 'Weather' },
+    scoreSub: 'Activity × clear × dark × moon', stormG: 'Geomagnetic storm {g}', kpCalm: 'Quiet', kpUnrest: 'Unsettled',
+    bzSouth: 'Southward – gate open ✓', bzSlight: 'Slightly southward', bzNorth: 'Northward – rather quiet', measured: 'Measured {t}',
+    illuminated: '% lit', sunDeg: '° sun', rise: 'Sunrise {t}', set: 'Sunset {t}', windSub: 'Wind {w} {u}', humSub: '{h} % RH',
+    phases: { day: 'Day', civil: 'Civil twilight', nautical: 'Nautical twilight', astro: 'Astronomical twilight', night: 'Night' },
+    tooLight: 'Still too bright', sunUp: 'Sun above the horizon', darkFrom: 'dark from about {t}', twilight: 'Twilight – not dark enough yet',
+    activeCloudy: 'Active – but cloudy', vNone: 'No chance', vUnlikely: 'Unlikely', vPossible: 'Possible', vGood: 'Good chance', vGo: 'Go outside now!',
+    subQuiet: 'Geomagnetically quiet – no aurora expected right now', subClouds: 'Clouds ({c} %) are covering the sky',
+    subNotDark: 'Not properly dark yet – check again later', subMoon: 'Bright moon interferes a little – look north, away from the moon',
+    subClear: 'Clear, dark sky – look north',
+    moon: { new_moon: 'New moon', waxing_crescent: 'Waxing crescent', first_quarter: 'First quarter', waxing_gibbous: 'Waxing gibbous', full_moon: 'Full moon', waning_gibbous: 'Waning gibbous', last_quarter: 'Last quarter', waning_crescent: 'Waning crescent' },
+    cond: { 'clear-night': 'Clear', sunny: 'Sunny', cloudy: 'Overcast', partlycloudy: 'Partly cloudy', rainy: 'Rain', pouring: 'Heavy rain', snowy: 'Snow', 'snowy-rainy': 'Sleet', fog: 'Fog', windy: 'Windy', 'windy-variant': 'Windy', lightning: 'Thunderstorm', 'lightning-rainy': 'Thunderstorm', hail: 'Hail', exceptional: 'Exceptional' },
+    ed: { language: 'Language', title: 'Title (empty = automatic)', location: 'Location (for title & footer)', tiles: 'Visible tiles', show_chart: 'Kp chart', show_map: 'Aurora map', show_footer: 'Footer', show_clock: 'Clock', height: 'Scene height in px (empty = automatic)',
+      aurora_entity: 'Aurora probability (sensor, %)', aurora_alert_entity: 'Aurora alert (binary_sensor)', weather_entity: 'Weather entity (clouds, temperature, wind)', forecast_entity: 'Second weather entity (fallback)',
+      cloud_entity: 'Cloud cover sensor in % (optional)', temp_entity: 'Temperature sensor (optional)', wind_entity: 'Wind sensor (optional)', humidity_entity: 'Humidity sensor (optional)', moon_entity: 'Moon sensor', sun_entity: 'Sun (sun.sun)',
+      kp_entity: 'Kp sensor (optional, else NOAA)', bz_entity: 'Bz sensor (optional, else NOAA)', speed_entity: 'Solar wind sensor (optional, else NOAA)' },
+    langAuto: 'Automatic',
+  },
 };
-const COND_DE = {
-  'clear-night': 'Klar', sunny: 'Sonnig', cloudy: 'Bedeckt', partlycloudy: 'Teils bewölkt',
-  rainy: 'Regen', pouring: 'Starkregen', snowy: 'Schnee', 'snowy-rainy': 'Schneeregen',
-  fog: 'Nebel', windy: 'Windig', 'windy-variant': 'Windig', lightning: 'Gewitter',
-  'lightning-rainy': 'Gewitter', hail: 'Hagel', exceptional: 'Außergewöhnlich',
-};
+const TILE_IDS = ['score', 'kp', 'bz', 'wind', 'clouds', 'moon', 'dark', 'weather'];
+
+function detectLang(hass, pref) {
+  if (pref && pref !== 'auto' && I18N[pref]) return pref;
+  const l = String((hass && ((hass.locale && hass.locale.language) || hass.language)) || (typeof navigator !== 'undefined' && navigator.language) || 'en').toLowerCase();
+  if (l.startsWith('de')) return 'de';
+  if (/^(nb|nn|no)/.test(l)) return 'nb';
+  return 'en';
+}
 
 const SYNODIC = 29.530588853;
 function moonPhase(date) {
-  const ref = Date.UTC(2000, 0, 6, 18, 14); // bekannter Neumond
+  const ref = Date.UTC(2000, 0, 6, 18, 14); // known new moon
   const d = (date.getTime() - ref) / 86400000 / SYNODIC;
-  return ((d % 1) + 1) % 1; // 0 neu, 0.5 voll
+  return ((d % 1) + 1) % 1; // 0 new, 0.5 full
 }
 const moonIllum = (p) => (1 - Math.cos(p * TAU)) / 2;
 function moonBucket(p) {
@@ -68,10 +140,8 @@ function parseTime(t) {
   const d = new Date(s);
   return isNaN(d) ? null : d;
 }
-const TZ = 'Europe/Oslo';
-const fmtT = (d) => (d ? d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', timeZone: TZ }) : '–');
 
-/* NOAA-JSON gibt es als Array-of-Arrays (mit Kopfzeile) oder Array-of-Objects */
+/* NOAA JSON comes as array-of-arrays (with header) or array-of-objects */
 function rowsToObjects(arr) {
   if (!Array.isArray(arr) || !arr.length) return [];
   if (Array.isArray(arr[0])) {
@@ -85,6 +155,9 @@ class AuroraBorealisCard extends HTMLElement {
   static getStubConfig() {
     return {};
   }
+  static getConfigElement() {
+    return document.createElement('aurora-borealis-card-editor');
+  }
   getCardSize() {
     return 10;
   }
@@ -95,34 +168,50 @@ class AuroraBorealisCard extends HTMLElement {
   setConfig(config) {
     this._cfg = Object.assign(
       {
-        title: 'Nordlicht · Ulsteinvik',
+        title: null, // null = "<Nordlicht> · <location>"
+        location: 'Ulsteinvik',
+        language: 'auto', // auto | de | nb | en
+        height: 'auto', // number (px) or 'auto' (scales with card width)
+        tiles: null, // null = all; list of ids and/or custom tiles, see README
+        show_chart: true,
+        show_map: true,
+        show_footer: true,
+        show_clock: true,
         aurora_entity: 'sensor.aurora_aurora_visibility_synlighet',
         aurora_alert_entity: 'binary_sensor.aurora_aurora_visibility_synlighetsvarsel',
-        weather_entity: 'weather.varmelding_fra_yr_for_ulsteinvik_ulsteinvik', // Met.no/YR: genauer für Norwegen
-        forecast_entity: null, // optional zweite Wetter-Entität als Fallback
-        cloud_entity: null, // optional eigener Wolken-Sensor in %; sonst cloud_coverage der Wetter-Entität
+        weather_entity: 'weather.varmelding_fra_yr_for_ulsteinvik_ulsteinvik',
+        forecast_entity: null, // optional second weather entity as fallback
+        cloud_entity: null, // optional cloud-cover sensor in %
+        temp_entity: null,
+        wind_entity: null,
+        humidity_entity: null,
         moon_entity: 'sensor.moon_fase',
         sun_entity: 'sun.sun',
-        kp_entity: null, // optional: eigener Kp-Sensor aus HA statt NOAA-Direktabruf
-        height: 380,
-        show_map: true,
+        kp_entity: null, // optional: own Kp sensor instead of NOAA
+        bz_entity: null, // optional
+        speed_entity: null, // optional solar wind speed sensor
         noaa_fetch: true,
         refresh_minutes: 10,
-        demo: false, // true = simuliert einen starken Sturm (zum Ausprobieren)
+        demo: false, // simulate a strong storm
       },
       config || {}
     );
     this._d = this._d || {};
     if (!this._root) this._build();
-    this._applyHeight();
+    this._applyLang();
+    this._applyLayout();
+    const fk = JSON.stringify([this._cfg.demo, this._cfg.noaa_fetch, this._cfg.refresh_minutes]);
+    if (this.isConnected && fk !== this._fetchKey) this._startFetch();
+    this._sig = null;
+    if (this._hass) { this._collect(); this._renderUi(); }
   }
 
-  /* ---------- Aufbau ---------- */
+  /* ---------- build ---------- */
   _build() {
     this._root = this.attachShadow({ mode: 'open' });
     this._root.innerHTML = `
       <style>
-        :host { display:block; }
+        :host { display:block; container-type:inline-size; }
         ha-card { background:#04080f; color:#e8f1fb; overflow:hidden; border-radius:var(--ha-card-border-radius,16px);
           font-family:var(--paper-font-body1_-_font-family, Roboto, system-ui, sans-serif); }
         .hero { position:relative; width:100%; background:#02050f; }
@@ -142,60 +231,74 @@ class AuroraBorealisCard extends HTMLElement {
         .verdict { display:flex; align-items:flex-end; gap:22px; flex-wrap:wrap; }
         .pct { font-size:76px; font-weight:200; line-height:.9; letter-spacing:-.02em; color:var(--vc,#9fe8c4);
           text-shadow:0 0 28px var(--vc,#9fe8c4), 0 0 60px rgba(60,255,160,.25); font-variant-numeric:tabular-nums; }
-        .pct small { font-size:26px; font-weight:300; margin-left:2px; opacity:.8; }
+        .pct small { font-size:.34em; font-weight:300; margin-left:2px; opacity:.8; }
+        .pct[data-t] { pointer-events:auto; cursor:pointer; }
         .vt .label { font-size:24px; font-weight:400; letter-spacing:.02em; }
-        .vt .sub { font-size:14px; opacity:.8; margin-top:3px; max-width:46ch; }
+        .vt .sub { font-size:14px; opacity:.8; margin-top:3px; max-width:52ch; }
         .vt .cap { font-size:11px; letter-spacing:.14em; text-transform:uppercase; opacity:.6; margin-bottom:6px; }
 
-        .grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(228px, 1fr)); gap:10px; padding:12px; }
+        .grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:10px; padding:12px; }
         .tile { position:relative; padding:12px 14px 12px; border-radius:14px; overflow:hidden;
           background:linear-gradient(160deg, rgba(255,255,255,.07), rgba(255,255,255,.02));
           border:1px solid rgba(255,255,255,.08); backdrop-filter:blur(6px); }
-        .tile::before { content:''; position:absolute; left:0; top:0; bottom:0; width:3px; background:var(--acc,#46e6a0);
-          box-shadow:0 0 14px var(--acc,#46e6a0); opacity:.9; }
         .tile.click { cursor:pointer; transition:transform .15s, border-color .15s, background .15s; }
         .tile.click:hover { transform:translateY(-2px); border-color:rgba(255,255,255,.28); background:linear-gradient(160deg, rgba(255,255,255,.12), rgba(255,255,255,.04)); }
-        .pct[data-t] { pointer-events:auto; cursor:pointer; }
-        .tl { font-size:10.5px; letter-spacing:.16em; text-transform:uppercase; opacity:.62; }
+        .tile::before { content:''; position:absolute; left:0; top:0; bottom:0; width:3px; background:var(--acc,#46e6a0);
+          box-shadow:0 0 14px var(--acc,#46e6a0); opacity:.9; }
+        .tl { font-size:10.5px; letter-spacing:.16em; text-transform:uppercase; opacity:.62; padding-right:46px; }
         .tv { font-size:30px; font-weight:300; margin-top:4px; line-height:1.1; font-variant-numeric:tabular-nums; }
         .tv small { font-size:13px; opacity:.65; margin-left:4px; font-weight:400; }
         .ts { font-size:12px; opacity:.7; margin-top:3px; min-height:1.2em; }
         .tile .ico { position:absolute; right:10px; top:10px; }
-        .section { padding:4px 14px 14px; }
+        .lower { display:grid; grid-template-columns:minmax(0,1fr); }
+        .section { padding:4px 14px 14px; min-width:0; }
         .section h3 { margin:10px 2px 6px; font-size:11px; font-weight:500; letter-spacing:.16em; text-transform:uppercase; opacity:.62; }
         .muted { opacity:.55; font-size:13px; padding:14px 2px; }
         svg text { font-family:inherit; }
-        .mapwrap { display:none; }
         .kp { overflow-x:auto; }
+        .mapwrap { display:none; }
         .map { display:none; margin-top:2px; border-radius:14px; overflow:hidden; border:1px solid rgba(255,255,255,.08); background:#000; }
         .map img { display:block; width:100%; max-height:420px; object-fit:contain; }
         .foot { padding:0 16px 14px; font-size:11px; opacity:.45; }
+        @container (max-width:600px){ .grid{ grid-template-columns:repeat(2, minmax(0,1fr)); gap:8px; padding:10px; } .tv{font-size:26px;} .tile{padding:10px 12px;} .tl{padding-right:36px;} }
         @media (max-width:560px){ .pct{font-size:58px;} .vt .label{font-size:20px;} .hud{padding:14px 16px;} }
+        @container (min-width:900px){
+          .pct{font-size:104px;} .vt .label{font-size:32px;} .vt .sub{font-size:16px;} .vt .cap{font-size:12px;}
+          .title,.clock{font-size:15px;} .hud{padding:26px 36px;} .tv{font-size:36px;} .tl{font-size:11.5px;} .ts{font-size:13px;}
+          .grid{gap:14px;padding:16px;} .section{padding:6px 18px 18px;}
+        }
+        @container (min-width:1100px){ .lower.two{ grid-template-columns:minmax(0,3fr) minmax(0,2fr); } }
+        @container (min-width:1500px){
+          .pct{font-size:136px;} .vt .label{font-size:42px;} .vt .sub{font-size:18px;} .tv{font-size:42px;} .hud{padding:32px 48px;}
+        }
       </style>
       <ha-card>
         <div class="hero">
           <canvas></canvas>
           <div class="hud">
             <div class="top">
-              <div><div class="title"></div><div class="chip">Nordlicht-Warnung</div></div>
+              <div><div class="title"></div><div class="chip"></div></div>
               <div class="clock"></div>
             </div>
             <div class="verdict">
               <div class="pct">–<small>%</small></div>
-              <div class="vt"><div class="cap">Aurora-Wahrscheinlichkeit (NOAA)</div><div class="label">…</div><div class="sub"></div></div>
+              <div class="vt"><div class="cap"></div><div class="label">…</div><div class="sub"></div></div>
             </div>
           </div>
         </div>
         <div class="grid"></div>
-        <div class="section"><h3>Kp-Index · Verlauf &amp; 3-Tage-Prognose</h3><div class="kp"></div></div>
-        <div class="section mapwrap"><h3>Aurora-Vorhersage Nordhalbkugel (NOAA OVATION)</h3><div class="map"><img alt="NOAA Aurora-Vorhersage" loading="lazy"></div></div>
-        <div class="foot">Daten: NOAA SWPC · Home Assistant · Faustregel für Ulsteinvik: am Nordhorizont ab etwa Kp 3–4 möglich, über Kopf erst bei starken Stürmen.</div>
+        <div class="lower">
+          <div class="section chartwrap"><h3 class="chartTitle"></h3><div class="kp"></div></div>
+          <div class="section mapwrap"><h3 class="mapTitle"></h3><div class="map"><img loading="lazy"></div></div>
+        </div>
+        <div class="foot"></div>
       </ha-card>`;
     const $ = (s) => this._root.querySelector(s);
     this._el = {
-      hero: $('.hero'), canvas: $('canvas'), title: $('.title'), clock: $('.clock'), chip: $('.chip'),
-      pct: $('.pct'), label: $('.vt .label'), sub: $('.vt .sub'), grid: $('.grid'), kp: $('.kp'),
-      map: $('.map'), mapImg: $('.map img'), mapwrap: $('.mapwrap'),
+      hero: $('.hero'), canvas: $('canvas'), title: $('.title'), clock: $('.clock'), chip: $('.chip'), cap: $('.cap'),
+      pct: $('.pct'), label: $('.vt .label'), sub: $('.vt .sub'), grid: $('.grid'), kp: $('.kp'), lower: $('.lower'),
+      chartwrap: $('.chartwrap'), chartTitle: $('.chartTitle'), mapTitle: $('.mapTitle'),
+      map: $('.map'), mapImg: $('.map img'), mapwrap: $('.mapwrap'), foot: $('.foot'),
     };
     this._root.addEventListener('click', (ev) => this._onClick(ev));
     this._ctx = this._el.canvas.getContext('2d');
@@ -204,54 +307,94 @@ class AuroraBorealisCard extends HTMLElement {
     this._terrain = document.createElement('canvas');
     this._initSprites();
     this._initScene();
-    this._A = 0.1; // geglättete Aktivität
+    this._A = 0.1;
     this._C = 0.5;
     this._light = 0;
     this._last = 0;
     this._visible = true;
+    this._tz = 'Europe/Oslo';
     this._reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     this._loop = this._loop.bind(this);
-    this._el.mapImg.onerror = () => { this._el.map.style.display = 'none'; this._el.mapwrap.style.display = 'none'; };
-    this._el.mapImg.onload = () => { this._el.map.style.display = 'block'; this._el.mapwrap.style.display = this._cfg.show_map ? 'block' : 'none'; };
+    this._el.mapImg.onerror = () => { this._el.map.style.display = 'none'; this._el.mapwrap.style.display = 'none'; this._updateLower(); };
+    this._el.mapImg.onload = () => { this._el.map.style.display = 'block'; this._mapOk = true; this._updateLower(); };
   }
 
-  _applyHeight() {
+  _applyLang() {
+    this._lang = detectLang(this._hass, this._cfg.language);
+    const L = (this._L = I18N[this._lang]);
+    const c = this._cfg, e = this._el;
+    e.title.textContent = c.title || `${L.title} · ${c.location}`;
+    e.chip.textContent = L.chip;
+    e.cap.textContent = L.cap;
+    e.chartTitle.textContent = L.chartTitle;
+    e.mapTitle.textContent = L.mapTitle;
+    e.mapImg.alt = L.mapAlt;
+    e.foot.textContent = tpl(L.footer, { loc: c.location });
+    e.foot.style.display = c.show_footer === false ? 'none' : '';
+    e.clock.style.display = c.show_clock === false ? 'none' : '';
+    this._updateLower();
+  }
+
+  _updateLower() {
+    const c = this._cfg, e = this._el;
+    const showChart = c.show_chart !== false;
+    const showMap = c.show_map !== false && this._mapOk !== false;
+    e.chartwrap.style.display = showChart ? '' : 'none';
+    e.mapwrap.style.display = showMap && this._mapOk ? 'block' : 'none';
+    e.lower.classList.toggle('two', showChart && showMap && !!this._mapOk);
+    e.lower.style.display = showChart || (showMap && this._mapOk) ? '' : 'none';
+  }
+
+  _heroHeight(width) {
+    const h = this._cfg.height;
+    if (typeof h === 'number' && h > 0) return h;
+    if (width < 560) return 330;
+    return Math.round(clamp(width * 0.34, 360, 640));
+  }
+
+  _applyLayout() {
     if (!this._el) return;
-    this._el.hero.style.height = (this._cfg.height || 380) + 'px';
-    this._el.title.textContent = this._cfg.title;
-        this._resize();
+    this._el.hero.style.height = this._heroHeight(this._el.hero.getBoundingClientRect().width || 600) + 'px';
+    this._resize();
   }
 
   connectedCallback() {
     if (!this._root) return;
-    this._ro = new ResizeObserver(() => this._resize());
+    this._ro = new ResizeObserver(() => { this._applyLayout(); this._maybeRerenderChart(); });
     this._ro.observe(this._el.hero);
     if ('IntersectionObserver' in window) {
       this._io = new IntersectionObserver((e) => (this._visible = e[0].isIntersecting), { threshold: 0.01 });
       this._io.observe(this._el.hero);
     }
-    this._resize();
+    this._applyLayout();
     this._raf = requestAnimationFrame(this._loop);
     this._startFetch();
   }
   disconnectedCallback() {
     cancelAnimationFrame(this._raf);
     clearInterval(this._timer);
+    this._fetchKey = null;
     this._ro && this._ro.disconnect();
     this._io && this._io.disconnect();
   }
 
-  /* ---------- hass-Eingang ---------- */
+  /* ---------- hass in ---------- */
+  _watched() {
+    const c = this._cfg;
+    const ids = [c.aurora_entity, c.aurora_alert_entity, c.weather_entity, c.forecast_entity, c.cloud_entity, c.temp_entity, c.wind_entity, c.humidity_entity, c.moon_entity, c.sun_entity, c.kp_entity, c.bz_entity, c.speed_entity];
+    (Array.isArray(c.tiles) ? c.tiles : []).forEach((t) => { if (t && typeof t === 'object' && t.entity) ids.push(t.entity); });
+    return ids.filter(Boolean);
+  }
+
   set hass(hass) {
     this._hass = hass;
     if (!this._cfg) return;
-    const c = this._cfg;
-    const keys = [c.aurora_entity, c.aurora_alert_entity, c.weather_entity, c.forecast_entity, c.cloud_entity, c.moon_entity, c.sun_entity, c.kp_entity];
-    const sig = keys.map((k) => {
-      const s = k && hass.states[k];
-      return s ? s.state + '|' + (k === c.sun_entity ? s.attributes.elevation : s.attributes.temperature) : '-';
-    }).join(';');
-    if (sig !== this._sig) {
+    if (hass.config && hass.config.time_zone) this._tz = hass.config.time_zone;
+    const lang = detectLang(hass, this._cfg.language);
+    let force = false;
+    if (lang !== this._lang) { this._applyLang(); force = true; }
+    const sig = this._watched().map((k) => { const s = hass.states[k]; return s ? s.last_updated : '-'; }).join(';');
+    if (force || sig !== this._sig) {
       this._sig = sig;
       this._collect();
       this._renderUi();
@@ -262,47 +405,56 @@ class AuroraBorealisCard extends HTMLElement {
     const h = this._hass, c = this._cfg, d = this._d;
     const st = (e) => (e && h.states[e]) || null;
     const sv = (e) => { const s = st(e); return s && s.state !== 'unavailable' && s.state !== 'unknown' ? s.state : null; };
-    d.prob = num(sv(c.aurora_entity));
+    const nv = (e) => num(sv(e));
+    const unit = (e) => { const s = st(e); return s && s.attributes ? s.attributes.unit_of_measurement : undefined; };
+    d.prob = nv(c.aurora_entity);
     d.alert = sv(c.aurora_alert_entity) === 'on';
     const w = st(c.weather_entity), wf = st(c.forecast_entity);
     const wa = (w && w.attributes) || {}, wfa = (wf && wf.attributes) || {};
-    d.cloud = num(sv(c.cloud_entity));
-    if (d.cloud === null) d.cloud = num(wa.cloud_coverage) ?? num(wfa.cloud_coverage);
-    d.temp = num(wa.temperature) ?? num(wfa.temperature);
-    d.hum = num(wa.humidity) ?? num(wfa.humidity);
-    d.wind = num(wa.wind_speed) ?? num(wfa.wind_speed);
-    d.windUnit = wa.wind_speed_unit || wfa.wind_speed_unit || 'km/h';
-    d.tempUnit = wa.temperature_unit || '°C';
+    d.cloud = nv(c.cloud_entity) ?? num(wa.cloud_coverage) ?? num(wfa.cloud_coverage);
+    d.temp = nv(c.temp_entity) ?? num(wa.temperature) ?? num(wfa.temperature);
+    d.tempUnit = (c.temp_entity && unit(c.temp_entity)) || wa.temperature_unit || wfa.temperature_unit || '°C';
+    d.hum = nv(c.humidity_entity) ?? num(wa.humidity) ?? num(wfa.humidity);
+    d.wind = nv(c.wind_entity) ?? num(wa.wind_speed) ?? num(wfa.wind_speed);
+    d.windUnit = (c.wind_entity && unit(c.wind_entity)) || wa.wind_speed_unit || wfa.wind_speed_unit || 'km/h';
     d.cond = (w && w.state) || (wf && wf.state) || '';
     const sun = st(c.sun_entity);
     d.sunElev = sun ? num(sun.attributes.elevation) : null;
     d.sunState = sun ? sun.state : null;
     d.sun = sun ? sun.attributes : {};
     d.moonState = sv(c.moon_entity);
-    const kpE = num(sv(c.kp_entity));
-    if (kpE !== null) d.kpEntity = kpE;
+    d.kpEntity = nv(c.kp_entity);
+    d.bzEntity = nv(c.bz_entity);
+    d.speedEntity = nv(c.speed_entity);
     if (c.demo) this._applyDemo();
   }
 
   _applyDemo() {
     const d = this._d;
-    Object.assign(d, { prob: 78, alert: true, cloud: 14, sunElev: -32, sunState: 'below_horizon', cond: 'clear-night', temp: -6, wind: 9, hum: 71, windUnit: 'km/h' });
+    Object.assign(d, { prob: 78, alert: true, cloud: 14, sunElev: -32, sunState: 'below_horizon', cond: 'clear-night', temp: -6, wind: 9, hum: 71, windUnit: 'km/h', tempUnit: '°C' });
     const now = Date.now();
     const vals = [2.3, 3, 3.7, 4.3, 5.3, 6.3, 6.7, 5.7, 5, 4.3, 3.7, 3.3, 3, 2.7, 3, 2.3, 2, 2.3, 2, 1.7, 2, 2.3, 2, 1.7, 2, 2.3];
     d.kpSeries = vals.map((v, i) => ({ t: new Date(Math.floor(now / 10800000) * 10800000 + (i - 6) * 10800000), kp: v, kind: i < 7 ? 'observed' : 'predicted' }));
     d.kp = 6.3; d.bz = -11.4; d.speed = 642; d.speedAt = new Date();
+    d.kpEntity = d.bzEntity = d.speedEntity = null;
   }
 
-  /* ---------- NOAA-Abruf ---------- */
+  /* ---------- NOAA fetch ---------- */
   _startFetch() {
     clearInterval(this._timer);
+    this._fetchKey = JSON.stringify([this._cfg.demo, this._cfg.noaa_fetch, this._cfg.refresh_minutes]);
     this._fetchNoaa();
     this._timer = setInterval(() => this._fetchNoaa(), Math.max(2, this._cfg.refresh_minutes) * 60000);
   }
 
+  _setMap() {
+    if (this._cfg.show_map === false) return;
+    this._el.mapImg.src = `${NOAA}/images/aurora-forecast-northern-hemisphere.jpg?_=${Math.floor(Date.now() / 600000)}`;
+  }
+
   async _fetchNoaa() {
     if (this._cfg.demo || !this._cfg.noaa_fetch) {
-      this._el.mapImg.src = `${NOAA}/images/aurora-forecast-northern-hemisphere.jpg?_=${Math.floor(Date.now() / 600000)}`;
+      this._setMap();
       return;
     }
     const get = async (p) => {
@@ -334,7 +486,7 @@ class AuroraBorealisCard extends HTMLElement {
       const rows = rowsToObjects(kp.value);
       d.kp = last(rows, 'kp_index') ?? last(rows, 'kp');
     }
-    // Zusammenfassungs-Dateien: Array mit genau einem Objekt {bz_gsm, bt, time_tag} bzw. {proton_speed, time_tag}
+    // summary files: array with exactly one object {bz_gsm, bt, time_tag} / {proton_speed, time_tag}
     if (mag.status === 'fulfilled') {
       const r = rowsToObjects(mag.value).pop() || {};
       d.bz = num(r.bz_gsm); d.bt = num(r.bt); d.bzAt = parseTime(r.time_tag);
@@ -344,15 +496,22 @@ class AuroraBorealisCard extends HTMLElement {
       d.speed = num(r.proton_speed); d.speedAt = parseTime(r.time_tag);
     }
     d.noaaAt = new Date();
-    this._el.mapImg.src = `${NOAA}/images/aurora-forecast-northern-hemisphere.jpg?_=${Math.floor(Date.now() / 600000)}`;
+    this._setMap();
     this._renderUi();
   }
 
-  /* ---------- abgeleitete Größen ---------- */
-  _kp() {
-    const d = this._d;
-    return d.kp ?? d.kpEntity ?? null;
+  /* ---------- formatting ---------- */
+  _n(v, dec = 1) {
+    return Number(v).toLocaleString(this._L.locale, { minimumFractionDigits: dec, maximumFractionDigits: dec });
   }
+  _time(d) {
+    return d ? d.toLocaleTimeString(this._L.locale, { hour: '2-digit', minute: '2-digit', timeZone: this._tz }) : '–';
+  }
+
+  /* ---------- derived values ---------- */
+  _kp() { const d = this._d; return d.kpEntity ?? d.kp ?? null; }
+  _bz() { const d = this._d; return d.bzEntity ?? d.bz ?? null; }
+  _speed() { const d = this._d; return d.speedEntity ?? d.speed ?? null; }
   _activity() {
     const d = this._d;
     const p = clamp((d.prob ?? 0) / 100, 0, 1);
@@ -380,34 +539,34 @@ class AuroraBorealisCard extends HTMLElement {
   }
 
   _verdict() {
-    const d = this._d, A = this._activity(), C = 1 - this._cloudFrac(), D = this._dark(), m = this._moon();
+    const L = this._L, d = this._d, A = this._activity(), C = 1 - this._cloudFrac(), D = this._dark(), m = this._moon();
     const dusk = parseTime(d.sun && d.sun.next_dusk);
     if (D < 0.08) {
       const sub = d.sunState === 'above_horizon'
-        ? `Sonne über dem Horizont${dusk ? ' · dunkel ab ca. ' + fmtT(dusk) : ''}`
-        : 'Dämmerung – noch nicht dunkel genug';
-      return { label: 'Noch zu hell', sub, color: '#9fb6d6' };
+        ? `${L.sunUp}${dusk ? ' · ' + tpl(L.darkFrom, { t: this._time(dusk) }) : ''}`
+        : L.twilight;
+      return { label: L.tooLight, sub, color: '#9fb6d6' };
     }
     const s = this._score();
     let label, color;
-    if (A >= 0.4 && C < 0.35) { label = 'Aktiv – aber bewölkt'; color = '#ffd27a'; }
-    else if (s < 0.03) { label = 'Keine Chance'; color = '#9fb3c8'; }
-    else if (s < 0.12) { label = 'Unwahrscheinlich'; color = '#a6e6c8'; }
-    else if (s < 0.30) { label = 'Möglich'; color = '#7dffb8'; }
-    else if (s < 0.55) { label = 'Gute Chancen'; color = '#4dff9f'; }
-    else { label = 'Jetzt rausgehen!'; color = '#3dffa0'; }
+    if (A >= 0.4 && C < 0.35) { label = L.activeCloudy; color = '#ffd27a'; }
+    else if (s < 0.03) { label = L.vNone; color = '#9fb3c8'; }
+    else if (s < 0.12) { label = L.vUnlikely; color = '#a6e6c8'; }
+    else if (s < 0.30) { label = L.vPossible; color = '#7dffb8'; }
+    else if (s < 0.55) { label = L.vGood; color = '#4dff9f'; }
+    else { label = L.vGo; color = '#3dffa0'; }
     let sub;
-    if (A < 0.08) sub = 'Geomagnetisch ruhig – derzeit kein Nordlicht erwartet';
-    else if (C < 0.35) sub = `Wolken (${Math.round(d.cloud ?? 0)} %) verdecken den Himmel`;
-    else if (D < 0.6) sub = 'Noch nicht richtig dunkel – später erneut prüfen';
-    else if (m.illum > 0.8) sub = 'Heller Mond stört etwas – Blick nach Norden, weg vom Mond';
-    else sub = 'Klarer, dunkler Himmel – Blick nach Norden';
+    if (A < 0.08) sub = L.subQuiet;
+    else if (C < 0.35) sub = tpl(L.subClouds, { c: Math.round(d.cloud ?? 0) });
+    else if (D < 0.6) sub = L.subNotDark;
+    else if (m.illum > 0.8) sub = L.subMoon;
+    else sub = L.subClear;
     return { label, sub, color };
   }
 
-  /* ---------- UI (Texte, Kacheln, Chart) ---------- */
+  /* ---------- UI ---------- */
   _renderUi() {
-    if (!this._el || !this._d) return;
+    if (!this._el || !this._d || !this._L) return;
     const d = this._d, e = this._el;
     const v = this._verdict();
     e.pct.innerHTML = `${d.prob === null || d.prob === undefined ? '–' : Math.round(d.prob)}<small>%</small>`;
@@ -418,11 +577,7 @@ class AuroraBorealisCard extends HTMLElement {
     e.sub.textContent = v.sub;
     e.chip.classList.toggle('on', !!d.alert);
     this._renderTiles();
-    e.kp.innerHTML = this._kpChart();
-  }
-
-  _tile(label, value, unit, sub, acc, extra = '', target = '') {
-    return `<div class="tile${target ? ' click' : ''}"${target ? ` data-t="${target}"` : ''} style="--acc:${acc}">${extra}<div class="tl">${label}</div><div class="tv">${value}<small>${unit || ''}</small></div><div class="ts">${sub || '&nbsp;'}</div></div>`;
+    this._renderChart();
   }
 
   _tgt(entityId) {
@@ -438,6 +593,10 @@ class AuroraBorealisCard extends HTMLElement {
     } else if (kind === 'url' && val) {
       window.open(val, '_blank', 'noopener');
     }
+  }
+
+  _tile(label, value, unit, sub, acc, extra = '', target = '') {
+    return `<div class="tile${target ? ' click' : ''}"${target ? ` data-t="${esc(target)}"` : ''} style="--acc:${acc}">${extra}<div class="tl">${esc(label)}</div><div class="tv">${value}<small>${esc(unit || '')}</small></div><div class="ts">${sub ? esc(sub) : '&nbsp;'}</div></div>`;
   }
 
   _moonSvg(phase, r = 16) {
@@ -456,75 +615,155 @@ class AuroraBorealisCard extends HTMLElement {
       <circle cx="22" cy="22" r="${R}" fill="none" stroke="${color}" stroke-width="4" stroke-linecap="round" stroke-dasharray="${(C * clamp(frac, 0, 1)).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 22 22)"/></svg>`;
   }
 
+  _tileDefs() {
+    const L = this._L, d = this._d, c = this._cfg, T = L.tiles;
+    const pend = d.noaaAt ? L.noData : L.loading;
+    const defs = {};
+
+    defs.score = () => {
+      const sc = Math.round(this._score() * 100);
+      const col = sc >= 30 ? '#3dffa0' : sc >= 10 ? '#ffd54a' : '#7a8aa5';
+      return this._tile(T.score, sc, '%', L.scoreSub, col, this._ring(sc / 100, col), this._tgt(c.aurora_entity));
+    };
+
+    defs.kp = () => {
+      const kp = this._kp(), g = kp === null ? null : gScale(kp);
+      return this._tile(T.kp, kp === null ? '–' : this._n(kp, 1), '',
+        g ? tpl(L.stormG, { g }) : kp === null ? pend : kp >= 4 ? L.kpUnrest : L.kpCalm,
+        kp === null ? '#7a8aa5' : kpColor(kp), '',
+        c.kp_entity ? this._tgt(c.kp_entity) : 'url:https://www.swpc.noaa.gov/products/planetary-k-index');
+    };
+
+    defs.bz = () => {
+      const bz = this._bz();
+      return this._tile(T.bz, bz === null ? '–' : this._n(bz, 1), 'nT',
+        bz === null ? pend : bz <= -5 ? L.bzSouth : bz < 0 ? L.bzSlight : L.bzNorth,
+        bz !== null && bz <= -5 ? '#3dffa0' : bz !== null && bz < 0 ? '#ffd54a' : '#7a8aa5', '',
+        c.bz_entity ? this._tgt(c.bz_entity) : 'url:https://www.swpc.noaa.gov/products/real-time-solar-wind');
+    };
+
+    defs.wind = () => {
+      const sp = this._speed();
+      return this._tile(T.wind, sp === null ? '–' : Math.round(sp), 'km/s',
+        sp === null ? pend : d.speedAt && d.speedEntity === null ? tpl(L.measured, { t: this._time(d.speedAt) }) : '',
+        sp >= 600 ? '#ff9a3c' : sp >= 450 ? '#ffd54a' : '#46e6a0', '',
+        c.speed_entity ? this._tgt(c.speed_entity) : 'url:https://www.swpc.noaa.gov/products/real-time-solar-wind');
+    };
+
+    defs.clouds = () => {
+      const cl = d.cloud;
+      return this._tile(T.clouds, cl === null || cl === undefined ? '–' : Math.round(cl), '%', L.cond[d.cond] || d.cond || '',
+        cl < 30 ? '#46e6a0' : cl < 65 ? '#ffd54a' : '#ff7a6a', '', this._tgt(c.cloud_entity || c.weather_entity));
+    };
+
+    defs.moon = () => {
+      const m = this._moon();
+      return this._tile(T.moon, Math.round(m.illum * 100), L.illuminated, L.moon[m.state] || m.state,
+        m.illum < 0.3 ? '#46e6a0' : m.illum < 0.7 ? '#ffd54a' : '#ff9a3c', this._moonSvg(m.phase), this._tgt(c.moon_entity));
+    };
+
+    defs.dark = () => {
+      const e = d.sunElev, P = L.phases;
+      let phase = '–';
+      if (e !== null && e !== undefined) phase = e > 0 ? P.day : e > -6 ? P.civil : e > -12 ? P.nautical : e > -18 ? P.astro : P.night;
+      const rise = parseTime(d.sun && d.sun.next_rising), set = parseTime(d.sun && d.sun.next_setting);
+      const nxt = d.sunState === 'above_horizon' ? tpl(L.set, { t: this._time(set) }) : tpl(L.rise, { t: this._time(rise) });
+      return this._tile(T.dark, e === null || e === undefined ? '–' : Math.round(e), L.sunDeg, `${phase} · ${nxt}`,
+        this._dark() > 0.6 ? '#46e6a0' : this._dark() > 0.1 ? '#ffd54a' : '#ff9a3c', '', this._tgt(c.sun_entity));
+    };
+
+    defs.weather = () => {
+      const t = d.temp;
+      const parts = [tpl(L.windSub, { w: d.wind === null || d.wind === undefined ? '–' : Math.round(d.wind), u: d.windUnit })];
+      if (d.hum !== null && d.hum !== undefined) parts.push(tpl(L.humSub, { h: Math.round(d.hum) }));
+      return this._tile(T.weather, t === null || t === undefined ? '–' : this._n(t, 1), d.tempUnit, parts.join(' · '), '#6aa8ff', '',
+        this._tgt(c.temp_entity || c.weather_entity));
+    };
+    return defs;
+  }
+
+  _customTile(t) {
+    const s = this._hass && this._hass.states[t.entity];
+    let raw = s ? (t.attribute ? s.attributes[t.attribute] : s.state) : null;
+    if (raw === undefined || raw === 'unavailable' || raw === 'unknown') raw = null;
+    const n = num(raw);
+    const isNum = n !== null && String(raw).trim() !== '' && /^-?[\d.,]+$/.test(String(raw).trim());
+    const dec = t.decimals !== undefined ? t.decimals : Number.isInteger(n) ? 0 : 1;
+    const value = raw === null ? '–' : isNum ? this._n(n, dec) : esc(raw);
+    const unit = t.unit !== undefined ? t.unit : (s && s.attributes.unit_of_measurement) || '';
+    const name = t.name || (s && s.attributes.friendly_name) || t.entity;
+    return this._tile(name, value, unit, t.sub || '', t.color || '#6aa8ff', '', this._tgt(t.entity));
+  }
+
   _renderTiles() {
-    const d = this._d, kp = this._kp(), m = this._moon();
-    const sc = Math.round(this._score() * 100);
-    const scColor = sc >= 30 ? '#3dffa0' : sc >= 10 ? '#ffd54a' : '#7a8aa5';
-    const tiles = [];
+    const defs = this._tileDefs();
+    const list = Array.isArray(this._cfg.tiles) ? this._cfg.tiles : TILE_IDS;
+    const out = [];
+    for (const t of list) {
+      if (typeof t === 'string') { if (defs[t]) out.push(defs[t]()); }
+      else if (t && typeof t === 'object' && t.entity) out.push(this._customTile(t));
+      else if (t && typeof t === 'object' && t.type && defs[t.type]) out.push(defs[t.type]());
+    }
+    this._el.grid.innerHTML = out.join('');
+    this._el.grid.style.display = out.length ? '' : 'none';
+  }
 
-    tiles.push(this._tile('Sicht-Score', sc, '%', 'Aktivität × klar × dunkel × Mond', scColor, this._ring(sc / 100, scColor), this._tgt(this._cfg.aurora_entity)));
+  _maybeRerenderChart() {
+    const w = this._el.kp.clientWidth || 0;
+    if (Math.abs(w - (this._chartW || 0)) > 24) this._renderChart();
+  }
 
-    const g = kp === null ? null : gScale(kp);
-    tiles.push(this._tile('Kp-Index', kp === null ? '–' : kp.toFixed(1).replace('.', ','), '', g ? `Geomagnetischer Sturm ${g}` : kp === null ? (d.noaaAt ? 'keine Daten' : 'wird geladen …') : kp >= 4 ? 'Unruhig' : 'Ruhig', kp === null ? '#7a8aa5' : kpColor(kp), '', this._cfg.kp_entity ? this._tgt(this._cfg.kp_entity) : 'url:https://www.swpc.noaa.gov/products/planetary-k-index'));
-
-    const bz = d.bz;
-    tiles.push(this._tile('Bz-Magnetfeld', bz === null || bz === undefined ? '–' : bz.toFixed(1).replace('.', ','), 'nT',
-      bz === null || bz === undefined ? (d.noaaAt ? 'keine Daten' : 'wird geladen …') : bz <= -5 ? 'Südwärts – Tor offen ✓' : bz < 0 ? 'Leicht südwärts' : 'Nordwärts – eher ruhig',
-      bz !== null && bz !== undefined && bz <= -5 ? '#3dffa0' : bz < 0 ? '#ffd54a' : '#7a8aa5', '', 'url:https://www.swpc.noaa.gov/products/real-time-solar-wind'));
-
-    const sp = d.speed;
-    tiles.push(this._tile('Sonnenwind', sp === null || sp === undefined ? '–' : Math.round(sp), 'km/s',
-      sp === null || sp === undefined ? (d.noaaAt ? 'keine Daten' : 'wird geladen …') : d.speedAt ? `Messung ${fmtT(d.speedAt)}` : '',
-      sp >= 600 ? '#ff9a3c' : sp >= 450 ? '#ffd54a' : '#46e6a0', '', 'url:https://www.swpc.noaa.gov/products/real-time-solar-wind'));
-
-    const cl = d.cloud;
-    tiles.push(this._tile('Wolken', cl === null || cl === undefined ? '–' : Math.round(cl), '%', COND_DE[d.cond] || d.cond || '',
-      cl < 30 ? '#46e6a0' : cl < 65 ? '#ffd54a' : '#ff7a6a', '', this._tgt(this._cfg.weather_entity)));
-
-    tiles.push(this._tile('Mond', Math.round(m.illum * 100), '% beleuchtet', MOON_DE[m.state] || m.state, m.illum < 0.3 ? '#46e6a0' : m.illum < 0.7 ? '#ffd54a' : '#ff9a3c', this._moonSvg(m.phase), this._tgt(this._cfg.moon_entity)));
-
-    const e = d.sunElev;
-    let phase = '–';
-    if (e !== null && e !== undefined) phase = e > 0 ? 'Tag' : e > -6 ? 'Bürgerl. Dämmerung' : e > -12 ? 'Naut. Dämmerung' : e > -18 ? 'Astron. Dämmerung' : 'Nacht';
-    const rise = parseTime(d.sun && d.sun.next_rising), set = parseTime(d.sun && d.sun.next_setting);
-    const nxt = d.sunState === 'above_horizon' ? `Untergang ${fmtT(set)}` : `Aufgang ${fmtT(rise)}`;
-    tiles.push(this._tile('Dunkelheit', e === null || e === undefined ? '–' : e.toFixed(0), '° Sonne', `${phase} · ${nxt}`, this._dark() > 0.6 ? '#46e6a0' : this._dark() > 0.1 ? '#ffd54a' : '#ff9a3c', '', this._tgt(this._cfg.sun_entity)));
-
-    const t = d.temp;
-    tiles.push(this._tile('Wetter', t === null || t === undefined ? '–' : t.toFixed(1).replace('.', ','), d.tempUnit,
-      `Wind ${d.wind === null || d.wind === undefined ? '–' : Math.round(d.wind)} ${d.windUnit}${d.hum != null ? ' · ' + Math.round(d.hum) + ' % rF' : ''}`, '#6aa8ff', '', this._tgt(this._cfg.weather_entity)));
-
-    this._el.grid.innerHTML = tiles.join('');
+  _renderChart() {
+    if (this._cfg.show_chart === false) return;
+    this._el.kp.innerHTML = this._kpChart();
   }
 
   _kpChart() {
-    const list = this._d.kpSeries;
-    if (!list || !list.length) return '<div class="muted">Prognose wird von NOAA geladen …</div>';
-    const W = 720, H = 168, padL = 26, padB = 30, padT = 10;
+    const L = this._L, list = this._d.kpSeries;
+    if (!list || !list.length) return `<div class="muted">${esc(this._d.noaaAt ? L.noData : L.loadingForecast)}</div>`;
+    const cw = this._el.kp.clientWidth || 0;
+    this._chartW = cw;
+    const W = Math.max(480, cw || 720), H = 168, padL = 26, padB = 30, padT = 10;
     const n = list.length, bw = (W - padL) / n, ph = H - padT - padB;
     const y = (k) => padT + ph - (clamp(k, 0, 9) / 9) * ph;
-    const now = Date.now();
-    let s = `<svg viewBox="0 0 ${W} ${H}" width="100%" style="display:block;min-width:560px">`;
-    [[3, '3'], [5, '5 · G1'], [7, '7 · G3']].forEach(([k, l]) => {
+    const now = Date.now(), tz = this._tz, loc = L.locale;
+    let s = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" style="display:block;width:100%;height:auto;min-width:480px">`;
+    [[3, '3'], [5, '5'], [7, '7']].forEach(([k, l]) => {
       s += `<line x1="${padL}" x2="${W}" y1="${y(k)}" y2="${y(k)}" stroke="rgba(255,255,255,${k === 5 ? 0.28 : 0.1})" stroke-dasharray="${k === 5 ? '5 4' : '2 4'}"/>`;
-      s += `<text x="${padL - 4}" y="${y(k) + 3}" fill="rgba(255,255,255,.5)" font-size="9" text-anchor="end">${k}</text>`;
+      s += `<text x="${padL - 4}" y="${y(k) + 3}" fill="rgba(255,255,255,.5)" font-size="9" text-anchor="end">${l}</text>`;
     });
-    let nowX = null, prevDay = '';
+    s += `<text x="${W - 2}" y="${y(5) - 3}" fill="rgba(255,255,255,.45)" font-size="9" text-anchor="end">G1</text>`;
+    let nowX = null, prevDay = '', lastLabelX = -999;
     list.forEach((r, i) => {
       const x = padL + i * bw, top = y(r.kp), col = kpColor(r.kp), pred = r.kind === 'predicted';
-      s += `<rect x="${(x + 2).toFixed(1)}" y="${top.toFixed(1)}" width="${(bw - 4).toFixed(1)}" height="${(padT + ph - top).toFixed(1)}" rx="3" fill="${col}" fill-opacity="${pred ? 0.42 : 0.95}"${pred ? ` stroke="${col}" stroke-dasharray="3 2"` : ''}/>`;
-      if (r.kp >= 4) s += `<text x="${(x + bw / 2).toFixed(1)}" y="${(top - 3).toFixed(1)}" fill="${col}" font-size="9" text-anchor="middle">${r.kp.toFixed(1).replace('.', ',')}</text>`;
-      const hr = parseInt(r.t.toLocaleTimeString('de-DE', { hour: '2-digit', timeZone: TZ }), 10);
+      s += `<rect x="${(x + 2).toFixed(1)}" y="${top.toFixed(1)}" width="${Math.max(2, bw - 4).toFixed(1)}" height="${(padT + ph - top).toFixed(1)}" rx="3" fill="${col}" fill-opacity="${pred ? 0.42 : 0.95}"${pred ? ` stroke="${col}" stroke-dasharray="3 2"` : ''}/>`;
+      if (r.kp >= 4) s += `<text x="${(x + bw / 2).toFixed(1)}" y="${(top - 3).toFixed(1)}" fill="${col}" font-size="9" text-anchor="middle">${this._n(r.kp, 1)}</text>`;
+      const hr = parseInt(r.t.toLocaleTimeString('en-GB', { hour: '2-digit', hour12: false, timeZone: tz }), 10);
       if (hr % 6 === 0) s += `<text x="${(x + bw / 2).toFixed(1)}" y="${H - 15}" fill="rgba(255,255,255,.5)" font-size="9" text-anchor="middle">${String(hr).padStart(2, '0')}</text>`;
-      const day = r.t.toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', timeZone: TZ });
-      if (day !== prevDay && hr < 3 || i === 0) {
-        if (day !== prevDay) s += `<text x="${(x + 3).toFixed(1)}" y="${H - 3}" fill="rgba(255,255,255,.75)" font-size="9.5">${day}</text>`;
+      const day = r.t.toLocaleDateString(loc, { weekday: 'short', day: '2-digit', month: '2-digit', timeZone: tz });
+      if ((day !== prevDay && hr < 3) || i === 0) {
+        if (day !== prevDay && x - lastLabelX > 78) { s += `<text x="${(x + 3).toFixed(1)}" y="${H - 3}" fill="rgba(255,255,255,.75)" font-size="9.5">${esc(day)}</text>`; lastLabelX = x; }
         prevDay = day;
       }
       if (nowX === null && r.t.getTime() + 10800000 > now) nowX = x + bw * clamp((now - r.t.getTime()) / 10800000, 0, 1);
     });
-    if (nowX !== null) s += `<line x1="${nowX.toFixed(1)}" x2="${nowX.toFixed(1)}" y1="${padT - 4}" y2="${padT + ph}" stroke="#fff" stroke-opacity=".85" stroke-width="1.5"/><text x="${(nowX + 4).toFixed(1)}" y="${padT + 6}" fill="#fff" font-size="9.5" letter-spacing=".1em">JETZT</text>`;
+    if (nowX !== null) s += `<line x1="${nowX.toFixed(1)}" x2="${nowX.toFixed(1)}" y1="${padT - 4}" y2="${padT + ph}" stroke="#fff" stroke-opacity=".85" stroke-width="1.5"/><text x="${(nowX + 4).toFixed(1)}" y="${padT + 6}" fill="#fff" font-size="9.5" letter-spacing=".1em">${esc(L.now)}</text>`;
     return s + '</svg>';
+  }
+
+  /* ---------- size ---------- */
+  _resize() {
+    if (!this._el || !this._el.hero) return;
+    const rect = this._el.hero.getBoundingClientRect();
+    const W = Math.max(280, Math.round(rect.width || 600)), H = this._heroHeight(W);
+    this._el.hero.style.height = H + 'px';
+    if (W === this._W && H === this._H) return;
+    this._W = W; this._H = H;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this._dpr = dpr;
+    const cv = this._el.canvas; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    this._ac.width = Math.ceil(W / 2); this._ac.height = Math.ceil(H / 2);
+    this._renderTerrain();
   }
 
   /* ---------- Canvas-Szene ---------- */
@@ -569,19 +808,6 @@ class AuroraBorealisCard extends HTMLElement {
     this._shoot = null;
   }
 
-  _resize() {
-    if (!this._el || !this._el.hero) return;
-    const rect = this._el.hero.getBoundingClientRect();
-    const W = Math.max(280, Math.round(rect.width || 600)), H = Math.round(this._cfg.height || 380);
-    if (W === this._W && H === this._H) return;
-    this._W = W; this._H = H;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    this._dpr = dpr;
-    const cv = this._el.canvas; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
-    this._ac.width = Math.ceil(W / 2); this._ac.height = Math.ceil(H / 2);
-    this._renderTerrain();
-  }
-
   _renderTerrain() {
     const W = this._W, H = this._H, dpr = this._dpr, c = this._terrain;
     c.width = Math.round(W * dpr); c.height = Math.round(H * dpr);
@@ -623,7 +849,7 @@ class AuroraBorealisCard extends HTMLElement {
     this._frame(t, dt);
     if (!this._clockAt || ts - this._clockAt > 1000) {
       this._clockAt = ts;
-      this._el.clock.innerHTML = new Date().toLocaleString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: TZ });
+      this._el.clock.innerHTML = new Date().toLocaleString(this._L.locale, { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: this._tz });
     }
   }
 
@@ -681,7 +907,7 @@ class AuroraBorealisCard extends HTMLElement {
     }
 
     // Mond
-    this._drawMoon(ctx, W * (W < 520 ? 0.84 : 0.85), H * 0.2, clamp(W * 0.026, 15, 28), m, light);
+    this._drawMoon(ctx, W * (W < 520 ? 0.84 : 0.85), H * 0.2, clamp(W * 0.026, 15, 44), m, light);
 
     // Polarlicht (Offscreen, halbe Auflösung)
     this._drawAurora(t, A, C, light);
@@ -813,10 +1039,82 @@ class AuroraBorealisCard extends HTMLElement {
   }
 }
 
+/* ------------------------------------------------------------------ */
+/* Visual editor (ha-form)                                             */
+/* ------------------------------------------------------------------ */
+class AuroraBorealisCardEditor extends HTMLElement {
+  setConfig(config) {
+    this._config = config || {};
+    this._render();
+  }
+  set hass(hass) {
+    this._hass = hass;
+    if (this._form) { this._form.hass = hass; this._form.computeLabel = this._label(); this._form.schema = this._schema(); }
+  }
+  _lang() { return detectLang(this._hass, 'auto'); }
+  _label() {
+    const ed = I18N[this._lang()].ed;
+    return (s) => ed[s.name] || s.name;
+  }
+  _schema() {
+    const L = I18N[this._lang()];
+    const ent = (name, domain) => ({ name, selector: { entity: domain ? { domain } : {} } });
+    return [
+      { name: 'language', selector: { select: { mode: 'dropdown', options: [{ value: 'auto', label: L.langAuto }, ...Object.keys(I18N).map((k) => ({ value: k, label: I18N[k].name }))] } } },
+      { name: 'title', selector: { text: {} } },
+      { name: 'location', selector: { text: {} } },
+      { name: 'tiles', selector: { select: { multiple: true, mode: 'list', options: TILE_IDS.map((id) => ({ value: id, label: L.tiles[id] })) } } },
+      { type: 'grid', name: '', schema: [
+        { name: 'show_chart', selector: { boolean: {} } },
+        { name: 'show_map', selector: { boolean: {} } },
+        { name: 'show_footer', selector: { boolean: {} } },
+        { name: 'show_clock', selector: { boolean: {} } },
+      ] },
+      { name: 'height', selector: { number: { min: 240, max: 900, step: 10, mode: 'box' } } },
+      ent('aurora_entity', 'sensor'),
+      ent('aurora_alert_entity', 'binary_sensor'),
+      ent('weather_entity', 'weather'),
+      ent('forecast_entity', 'weather'),
+      ent('cloud_entity', 'sensor'),
+      ent('temp_entity', 'sensor'),
+      ent('wind_entity', 'sensor'),
+      ent('humidity_entity', 'sensor'),
+      ent('moon_entity', 'sensor'),
+      ent('sun_entity', 'sun'),
+      ent('kp_entity', 'sensor'),
+      ent('bz_entity', 'sensor'),
+      ent('speed_entity', 'sensor'),
+    ];
+  }
+  _render() {
+    if (!this._form) {
+      this._form = document.createElement('ha-form');
+      this._form.addEventListener('value-changed', (ev) => {
+        ev.stopPropagation();
+        const value = { ...ev.detail.value };
+        Object.keys(value).forEach((k) => { if (value[k] === '' || value[k] === undefined || value[k] === null) delete value[k]; });
+        // keep custom tile objects that the form cannot show: merge them back
+        const custom = (Array.isArray(this._config.tiles) ? this._config.tiles : []).filter((t) => t && typeof t === 'object');
+        if (Array.isArray(value.tiles) && custom.length) value.tiles = [...value.tiles, ...custom];
+        this._config = value;
+        this.dispatchEvent(new CustomEvent('config-changed', { detail: { config: value }, bubbles: true, composed: true }));
+      });
+      this.appendChild(this._form);
+    }
+    const tiles = Array.isArray(this._config.tiles) ? this._config.tiles.filter((t) => typeof t === 'string') : TILE_IDS;
+    this._form.hass = this._hass;
+    this._form.data = { language: 'auto', show_chart: true, show_map: true, show_footer: true, show_clock: true, ...this._config, tiles };
+    this._form.schema = this._schema();
+    this._form.computeLabel = this._label();
+  }
+}
+
 if (!customElements.get('aurora-borealis-card')) customElements.define('aurora-borealis-card', AuroraBorealisCard);
+if (!customElements.get('aurora-borealis-card-editor')) customElements.define('aurora-borealis-card-editor', AuroraBorealisCardEditor);
 window.customCards = window.customCards || [];
 window.customCards.push({
   type: 'aurora-borealis-card',
   name: 'Aurora Borealis Card',
-  description: 'Animiertes Nordlicht-Dashboard (NOAA Kp, Aurora-Wahrscheinlichkeit, Wolken, Mond, Dunkelheit)',
+  description: 'Animated northern-lights dashboard · Nordlicht · Nordlys (NOAA Kp, aurora probability, clouds, moon, darkness) – de/nb/en',
+  preview: false,
 });
