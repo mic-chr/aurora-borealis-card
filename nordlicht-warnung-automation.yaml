@@ -15,9 +15,9 @@ conditions:
     entity_id: sun.sun
     attribute: elevation
     below: -6
-  - condition: numeric_state
-    entity_id: sensor.openweathermap_cloud_coverage
-    below: 60
+  - condition: template
+    value_template: >
+      {{ state_attr('weather.varmelding_fra_yr_for_ulsteinvik_ulsteinvik','cloud_coverage') | float(100) < 60 }}
   - condition: template
     value_template: >
       {{ this.attributes.last_triggered is none
@@ -28,7 +28,7 @@ actions:
       title: "Nordlicht möglich in Ulsteinvik"
       message: >
         Aurora-Chance {{ states('sensor.aurora_aurora_visibility_synlighet') }} %,
-        Wolken {{ states('sensor.openweathermap_cloud_coverage') }} %.
+        Wolken {{ state_attr('weather.varmelding_fra_yr_for_ulsteinvik_ulsteinvik','cloud_coverage') | round(0) }} %.
         Blick nach Norden!
       data:
         tag: nordlicht

@@ -17,8 +17,8 @@ views:
             height: 380
             # Entitäten sind auf dein System vorbelegt, bei Bedarf überschreiben:
             # aurora_entity: sensor.aurora_aurora_visibility_synlighet
-            # weather_entity: weather.openweathermap
-            # cloud_entity: sensor.openweathermap_cloud_coverage
+            # weather_entity: weather.varmelding_fra_yr_for_ulsteinvik_ulsteinvik
+            # cloud_entity: sensor.dein_wolken_sensor   # optional, in %
             # demo: true      # simuliert einen starken Sturm zum Ausprobieren
       - type: grid
         cards:
@@ -30,8 +30,7 @@ views:
       - type: grid
         cards:
           - type: history-graph
-            title: Aurora-Wahrscheinlichkeit & Wolken (48 h)
+            title: Aurora-Wahrscheinlichkeit (48 h)
             hours_to_show: 48
             entities:
               - entity: sensor.aurora_aurora_visibility_synlighet
-              - entity: sensor.openweathermap_cloud_coverage

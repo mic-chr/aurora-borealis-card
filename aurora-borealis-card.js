@@ -98,9 +98,9 @@ class AuroraBorealisCard extends HTMLElement {
         title: 'Nordlicht · Ulsteinvik',
         aurora_entity: 'sensor.aurora_aurora_visibility_synlighet',
         aurora_alert_entity: 'binary_sensor.aurora_aurora_visibility_synlighetsvarsel',
-        weather_entity: 'weather.openweathermap',
-        forecast_entity: 'weather.varmelding_fra_yr_for_ulsteinvik_ulsteinvik',
-        cloud_entity: 'sensor.openweathermap_cloud_coverage',
+        weather_entity: 'weather.varmelding_fra_yr_for_ulsteinvik_ulsteinvik', // Met.no/YR: genauer für Norwegen
+        forecast_entity: null, // optional zweite Wetter-Entität als Fallback
+        cloud_entity: null, // optional eigener Wolken-Sensor in %; sonst cloud_coverage der Wetter-Entität
         moon_entity: 'sensor.moon_fase',
         sun_entity: 'sun.sun',
         kp_entity: null, // optional: eigener Kp-Sensor aus HA statt NOAA-Direktabruf
