@@ -153,6 +153,9 @@ class AuroraBorealisCard extends HTMLElement {
           border:1px solid rgba(255,255,255,.08); backdrop-filter:blur(6px); }
         .tile::before { content:''; position:absolute; left:0; top:0; bottom:0; width:3px; background:var(--acc,#46e6a0);
           box-shadow:0 0 14px var(--acc,#46e6a0); opacity:.9; }
+        .tile.click { cursor:pointer; transition:transform .15s, border-color .15s, background .15s; }
+        .tile.click:hover { transform:translateY(-2px); border-color:rgba(255,255,255,.28); background:linear-gradient(160deg, rgba(255,255,255,.12), rgba(255,255,255,.04)); }
+        .pct[data-t] { pointer-events:auto; cursor:pointer; }
         .tl { font-size:10.5px; letter-spacing:.16em; text-transform:uppercase; opacity:.62; }
         .tv { font-size:30px; font-weight:300; margin-top:4px; line-height:1.1; font-variant-numeric:tabular-nums; }
         .tv small { font-size:13px; opacity:.65; margin-left:4px; font-weight:400; }
@@ -194,6 +197,7 @@ class AuroraBorealisCard extends HTMLElement {
       pct: $('.pct'), label: $('.vt .label'), sub: $('.vt .sub'), grid: $('.grid'), kp: $('.kp'),
       map: $('.map'), mapImg: $('.map img'), mapwrap: $('.mapwrap'),
     };
+    this._root.addEventListener('click', (ev) => this._onClick(ev));
     this._ctx = this._el.canvas.getContext('2d');
     this._ac = document.createElement('canvas');
     this._actx = this._ac.getContext('2d');
@@ -408,6 +412,8 @@ class AuroraBorealisCard extends HTMLElement {
     const v = this._verdict();
     e.pct.innerHTML = `${d.prob === null || d.prob === undefined ? '–' : Math.round(d.prob)}<small>%</small>`;
     e.pct.style.setProperty('--vc', v.color);
+    const pt = this._tgt(this._cfg.aurora_entity);
+    if (pt) e.pct.dataset.t = pt; else delete e.pct.dataset.t;
     e.label.textContent = v.label;
     e.sub.textContent = v.sub;
     e.chip.classList.toggle('on', !!d.alert);
@@ -415,8 +421,23 @@ class AuroraBorealisCard extends HTMLElement {
     e.kp.innerHTML = this._kpChart();
   }
 
-  _tile(label, value, unit, sub, acc, extra = '') {
-    return `<div class="tile" style="--acc:${acc}">${extra}<div class="tl">${label}</div><div class="tv">${value}<small>${unit || ''}</small></div><div class="ts">${sub || '&nbsp;'}</div></div>`;
+  _tile(label, value, unit, sub, acc, extra = '', target = '') {
+    return `<div class="tile${target ? ' click' : ''}"${target ? ` data-t="${target}"` : ''} style="--acc:${acc}">${extra}<div class="tl">${label}</div><div class="tv">${value}<small>${unit || ''}</small></div><div class="ts">${sub || '&nbsp;'}</div></div>`;
+  }
+
+  _tgt(entityId) {
+    return entityId && this._hass && this._hass.states[entityId] ? 'entity:' + entityId : '';
+  }
+
+  _onClick(ev) {
+    const el = ev.target.closest && ev.target.closest('[data-t]');
+    if (!el) return;
+    const t = el.dataset.t, i = t.indexOf(':'), kind = t.slice(0, i), val = t.slice(i + 1);
+    if (kind === 'entity' && val) {
+      this.dispatchEvent(new CustomEvent('hass-more-info', { bubbles: true, composed: true, detail: { entityId: val } }));
+    } else if (kind === 'url' && val) {
+      window.open(val, '_blank', 'noopener');
+    }
   }
 
   _moonSvg(phase, r = 16) {
@@ -441,37 +462,37 @@ class AuroraBorealisCard extends HTMLElement {
     const scColor = sc >= 30 ? '#3dffa0' : sc >= 10 ? '#ffd54a' : '#7a8aa5';
     const tiles = [];
 
-    tiles.push(this._tile('Sicht-Score', sc, '%', 'Aktivität × klar × dunkel × Mond', scColor, this._ring(sc / 100, scColor)));
+    tiles.push(this._tile('Sicht-Score', sc, '%', 'Aktivität × klar × dunkel × Mond', scColor, this._ring(sc / 100, scColor), this._tgt(this._cfg.aurora_entity)));
 
     const g = kp === null ? null : gScale(kp);
-    tiles.push(this._tile('Kp-Index', kp === null ? '–' : kp.toFixed(1).replace('.', ','), '', g ? `Geomagnetischer Sturm ${g}` : kp === null ? (d.noaaAt ? 'keine Daten' : 'wird geladen …') : kp >= 4 ? 'Unruhig' : 'Ruhig', kp === null ? '#7a8aa5' : kpColor(kp)));
+    tiles.push(this._tile('Kp-Index', kp === null ? '–' : kp.toFixed(1).replace('.', ','), '', g ? `Geomagnetischer Sturm ${g}` : kp === null ? (d.noaaAt ? 'keine Daten' : 'wird geladen …') : kp >= 4 ? 'Unruhig' : 'Ruhig', kp === null ? '#7a8aa5' : kpColor(kp), '', this._cfg.kp_entity ? this._tgt(this._cfg.kp_entity) : 'url:https://www.swpc.noaa.gov/products/planetary-k-index'));
 
     const bz = d.bz;
     tiles.push(this._tile('Bz-Magnetfeld', bz === null || bz === undefined ? '–' : bz.toFixed(1).replace('.', ','), 'nT',
       bz === null || bz === undefined ? (d.noaaAt ? 'keine Daten' : 'wird geladen …') : bz <= -5 ? 'Südwärts – Tor offen ✓' : bz < 0 ? 'Leicht südwärts' : 'Nordwärts – eher ruhig',
-      bz !== null && bz !== undefined && bz <= -5 ? '#3dffa0' : bz < 0 ? '#ffd54a' : '#7a8aa5'));
+      bz !== null && bz !== undefined && bz <= -5 ? '#3dffa0' : bz < 0 ? '#ffd54a' : '#7a8aa5', '', 'url:https://www.swpc.noaa.gov/products/real-time-solar-wind'));
 
     const sp = d.speed;
     tiles.push(this._tile('Sonnenwind', sp === null || sp === undefined ? '–' : Math.round(sp), 'km/s',
       sp === null || sp === undefined ? (d.noaaAt ? 'keine Daten' : 'wird geladen …') : d.speedAt ? `Messung ${fmtT(d.speedAt)}` : '',
-      sp >= 600 ? '#ff9a3c' : sp >= 450 ? '#ffd54a' : '#46e6a0'));
+      sp >= 600 ? '#ff9a3c' : sp >= 450 ? '#ffd54a' : '#46e6a0', '', 'url:https://www.swpc.noaa.gov/products/real-time-solar-wind'));
 
     const cl = d.cloud;
     tiles.push(this._tile('Wolken', cl === null || cl === undefined ? '–' : Math.round(cl), '%', COND_DE[d.cond] || d.cond || '',
-      cl < 30 ? '#46e6a0' : cl < 65 ? '#ffd54a' : '#ff7a6a'));
+      cl < 30 ? '#46e6a0' : cl < 65 ? '#ffd54a' : '#ff7a6a', '', this._tgt(this._cfg.weather_entity)));
 
-    tiles.push(this._tile('Mond', Math.round(m.illum * 100), '% beleuchtet', MOON_DE[m.state] || m.state, m.illum < 0.3 ? '#46e6a0' : m.illum < 0.7 ? '#ffd54a' : '#ff9a3c', this._moonSvg(m.phase)));
+    tiles.push(this._tile('Mond', Math.round(m.illum * 100), '% beleuchtet', MOON_DE[m.state] || m.state, m.illum < 0.3 ? '#46e6a0' : m.illum < 0.7 ? '#ffd54a' : '#ff9a3c', this._moonSvg(m.phase), this._tgt(this._cfg.moon_entity)));
 
     const e = d.sunElev;
     let phase = '–';
     if (e !== null && e !== undefined) phase = e > 0 ? 'Tag' : e > -6 ? 'Bürgerl. Dämmerung' : e > -12 ? 'Naut. Dämmerung' : e > -18 ? 'Astron. Dämmerung' : 'Nacht';
     const rise = parseTime(d.sun && d.sun.next_rising), set = parseTime(d.sun && d.sun.next_setting);
     const nxt = d.sunState === 'above_horizon' ? `Untergang ${fmtT(set)}` : `Aufgang ${fmtT(rise)}`;
-    tiles.push(this._tile('Dunkelheit', e === null || e === undefined ? '–' : e.toFixed(0), '° Sonne', `${phase} · ${nxt}`, this._dark() > 0.6 ? '#46e6a0' : this._dark() > 0.1 ? '#ffd54a' : '#ff9a3c'));
+    tiles.push(this._tile('Dunkelheit', e === null || e === undefined ? '–' : e.toFixed(0), '° Sonne', `${phase} · ${nxt}`, this._dark() > 0.6 ? '#46e6a0' : this._dark() > 0.1 ? '#ffd54a' : '#ff9a3c', '', this._tgt(this._cfg.sun_entity)));
 
     const t = d.temp;
     tiles.push(this._tile('Wetter', t === null || t === undefined ? '–' : t.toFixed(1).replace('.', ','), d.tempUnit,
-      `Wind ${d.wind === null || d.wind === undefined ? '–' : Math.round(d.wind)} ${d.windUnit}${d.hum != null ? ' · ' + Math.round(d.hum) + ' % rF' : ''}`, '#6aa8ff'));
+      `Wind ${d.wind === null || d.wind === undefined ? '–' : Math.round(d.wind)} ${d.windUnit}${d.hum != null ? ' · ' + Math.round(d.hum) + ' % rF' : ''}`, '#6aa8ff', '', this._tgt(this._cfg.weather_entity)));
 
     this._el.grid.innerHTML = tiles.join('');
   }
