@@ -1,0 +1,37 @@
+# Nordlicht-Dashboard Ulsteinvik
+# Neues Dashboard anlegen (Einstellungen → Dashboards → Dashboard hinzufügen),
+# dann ⋮ → "Rohkonfigurationseditor" und diesen Inhalt einfügen.
+title: Nordlicht
+views:
+  - title: Nordlicht
+    path: nordlicht
+    icon: mdi:weather-night
+    type: sections
+    max_columns: 2
+    sections:
+      - type: grid
+        column_span: 2
+        cards:
+          - type: custom:aurora-borealis-card
+            title: Nordlicht · Ulsteinvik
+            height: 380
+            # Entitäten sind auf dein System vorbelegt, bei Bedarf überschreiben:
+            # aurora_entity: sensor.aurora_aurora_visibility_synlighet
+            # weather_entity: weather.openweathermap
+            # cloud_entity: sensor.openweathermap_cloud_coverage
+            # demo: true      # simuliert einen starken Sturm zum Ausprobieren
+      - type: grid
+        cards:
+          - type: weather-forecast
+            entity: weather.varmelding_fra_yr_for_ulsteinvik_ulsteinvik
+            forecast_type: hourly
+            show_current: true
+            show_forecast: true
+      - type: grid
+        cards:
+          - type: history-graph
+            title: Aurora-Wahrscheinlichkeit & Wolken (48 h)
+            hours_to_show: 48
+            entities:
+              - entity: sensor.aurora_aurora_visibility_synlighet
+              - entity: sensor.openweathermap_cloud_coverage

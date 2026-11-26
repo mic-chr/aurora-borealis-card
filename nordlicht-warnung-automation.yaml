@@ -1,0 +1,36 @@
+# Einstellungen → Automatisierungen → Neue Automatisierung → ⋮ → "In YAML bearbeiten" → Inhalt ersetzen
+alias: Nordlicht-Warnung Ulsteinvik
+description: Push aufs Handy, wenn Aurora-Chance, klarer Himmel und Dunkelheit zusammenpassen (max. 1x je 6 h)
+mode: single
+triggers:
+  - trigger: numeric_state
+    entity_id: sensor.aurora_aurora_visibility_synlighet
+    above: 25
+    for: "00:05:00"
+  - trigger: state
+    entity_id: binary_sensor.aurora_aurora_visibility_synlighetsvarsel
+    to: "on"
+conditions:
+  - condition: numeric_state
+    entity_id: sun.sun
+    attribute: elevation
+    below: -6
+  - condition: numeric_state
+    entity_id: sensor.openweathermap_cloud_coverage
+    below: 60
+  - condition: template
+    value_template: >
+      {{ this.attributes.last_triggered is none
+         or (now() - this.attributes.last_triggered).total_seconds() > 21600 }}
+actions:
+  - action: notify.mobile_app_michael_pixel_10
+    data:
+      title: "Nordlicht möglich in Ulsteinvik"
+      message: >
+        Aurora-Chance {{ states('sensor.aurora_aurora_visibility_synlighet') }} %,
+        Wolken {{ states('sensor.openweathermap_cloud_coverage') }} %.
+        Blick nach Norden!
+      data:
+        tag: nordlicht
+        ttl: 0
+        priority: high
