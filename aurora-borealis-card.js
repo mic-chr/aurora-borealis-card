@@ -39,7 +39,7 @@ const I18N = {
     title: 'Nordlicht', chip: 'Nordlicht-Warnung', cap: 'Aurora-Wahrscheinlichkeit (NOAA)',
     chartTitle: 'Kp-Index · Verlauf & 3-Tage-Prognose', mapTitle: 'Aurora-Vorhersage Nordhalbkugel (NOAA OVATION)',
     footer: 'Daten: NOAA SWPC · Home Assistant · Faustregel für {loc}: am Nordhorizont ab etwa Kp 3–4 möglich, über Kopf erst bei starken Stürmen.',
-    mapAlt: 'NOAA Aurora-Vorhersage', loadingForecast: 'Prognose wird von NOAA geladen …', loading: 'wird geladen …', noData: 'keine Daten', now: 'JETZT', realtime: 'Echtzeit',
+    mapAlt: 'NOAA Aurora-Vorhersage', loadingForecast: 'Prognose wird von NOAA geladen …', loading: 'wird geladen …', noData: 'keine Daten', now: 'JETZT', block3h: '3-h-Block',
     tiles: { score: 'Sicht-Score', kp: 'Kp-Index', bz: 'Bz-Magnetfeld', wind: 'Sonnenwind', clouds: 'Wolken', moon: 'Mond', dark: 'Dunkelheit', weather: 'Wetter' },
     scoreSub: 'Aktivität × klar × dunkel × Mond', stormG: 'Geomagnetischer Sturm {g}', kpCalm: 'Ruhig', kpUnrest: 'Unruhig',
     bzSouth: 'Südwärts – Tor offen ✓', bzSlight: 'Leicht südwärts', bzNorth: 'Nordwärts – eher ruhig', measured: 'Messung {t}',
@@ -63,7 +63,7 @@ const I18N = {
     title: 'Nordlys', chip: 'Nordlysvarsel', cap: 'Nordlys-sannsynlighet (NOAA)',
     chartTitle: 'Kp-indeks · historikk og 3-dagersvarsel', mapTitle: 'Nordlysvarsel for den nordlige halvkule (NOAA OVATION)',
     footer: 'Data: NOAA SWPC · Home Assistant · Tommelfingerregel for {loc}: mot nordhorisonten fra ca. Kp 3–4, rett over hodet først ved sterke stormer.',
-    mapAlt: 'NOAA nordlysvarsel', loadingForecast: 'Varselet lastes fra NOAA …', loading: 'laster …', noData: 'ingen data', now: 'NÅ', realtime: 'Sanntid',
+    mapAlt: 'NOAA nordlysvarsel', loadingForecast: 'Varselet lastes fra NOAA …', loading: 'laster …', noData: 'ingen data', now: 'NÅ', block3h: '3-timers blokk',
     tiles: { score: 'Siktscore', kp: 'Kp-indeks', bz: 'Bz-magnetfelt', wind: 'Solvind', clouds: 'Skyer', moon: 'Måne', dark: 'Mørke', weather: 'Vær' },
     scoreSub: 'Aktivitet × klart × mørkt × måne', stormG: 'Geomagnetisk storm {g}', kpCalm: 'Rolig', kpUnrest: 'Urolig',
     bzSouth: 'Sørover – porten er åpen ✓', bzSlight: 'Svakt sørover', bzNorth: 'Nordover – ganske rolig', measured: 'Målt {t}',
@@ -87,7 +87,7 @@ const I18N = {
     title: 'Northern lights', chip: 'Aurora alert', cap: 'Aurora probability (NOAA)',
     chartTitle: 'Kp index · history & 3-day forecast', mapTitle: 'Aurora forecast, northern hemisphere (NOAA OVATION)',
     footer: 'Data: NOAA SWPC · Home Assistant · Rule of thumb for {loc}: on the northern horizon from about Kp 3–4, overhead only in strong storms.',
-    mapAlt: 'NOAA aurora forecast', loadingForecast: 'Loading forecast from NOAA …', loading: 'loading …', noData: 'no data', now: 'NOW', realtime: 'Live',
+    mapAlt: 'NOAA aurora forecast', loadingForecast: 'Loading forecast from NOAA …', loading: 'loading …', noData: 'no data', now: 'NOW', block3h: '3-h block',
     tiles: { score: 'View score', kp: 'Kp index', bz: 'Bz field', wind: 'Solar wind', clouds: 'Clouds', moon: 'Moon', dark: 'Darkness', weather: 'Weather' },
     scoreSub: 'Activity × clear × dark × moon', stormG: 'Geomagnetic storm {g}', kpCalm: 'Quiet', kpUnrest: 'Unsettled',
     bzSouth: 'Southward – gate open ✓', bzSlight: 'Slightly southward', bzNorth: 'Northward – rather quiet', measured: 'Measured {t}',
@@ -521,7 +521,7 @@ class AuroraBorealisCard extends HTMLElement {
   }
 
   /* ---------- derived values ---------- */
-  _kp() { const d = this._d; return d.kpEntity ?? d.kp ?? null; }
+  _kp() { const d = this._d; return d.kpEntity ?? d.kpRt ?? d.kp ?? null; } // real-time estimate first, then 3-hour interval
   _bz() { const d = this._d; return d.bzEntity ?? d.bz ?? null; }
   _speed() { const d = this._d; return d.speedEntity ?? d.speed ?? null; }
   _activity() {
@@ -642,7 +642,7 @@ class AuroraBorealisCard extends HTMLElement {
       const kp = this._kp(), g = kp === null ? null : gScale(kp);
       return this._tile(T.kp, kp === null ? '–' : this._n(kp, 1), '',
         (g ? tpl(L.stormG, { g }) : kp === null ? pend : kp >= 4 ? L.kpUnrest : L.kpCalm)
-          + (kp !== null && d.kpRt !== null && d.kpRt !== undefined && d.kpEntity === null ? ` · ${L.realtime} ${this._n(d.kpRt, 1)}` : ''),
+          + (kp !== null && d.kpEntity === null && d.kpRt !== null && d.kpRt !== undefined && d.kp !== null && d.kp !== undefined ? ` · ${L.block3h} ${this._n(d.kp, 1)}` : ''),
         kp === null ? '#7a8aa5' : kpColor(kp), '',
         c.kp_entity ? this._tgt(c.kp_entity) : 'url:https://www.swpc.noaa.gov/products/planetary-k-index');
     };
