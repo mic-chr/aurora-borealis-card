@@ -1,0 +1,20 @@
+"""Constants for Aurora Borealis."""
+DOMAIN = "aurora_borealis"
+NOAA = "https://services.swpc.noaa.gov"
+URL_KP_1M = f"{NOAA}/json/planetary_k_index_1m.json"
+URL_KP_FC = f"{NOAA}/products/noaa-planetary-k-index-forecast.json"
+URL_MAG = f"{NOAA}/products/summary/solar-wind-mag-field.json"
+URL_SPEED = f"{NOAA}/products/summary/solar-wind-speed.json"
+SCAN_MINUTES = 5
+
+CONF_AURORA = "aurora_entity"
+CONF_WEATHER = "weather_entity"
+CONF_SUN = "sun_entity"
+DEFAULT_AURORA = "sensor.aurora_aurora_visibility_synlighet"
+DEFAULT_WEATHER = "weather.varmelding_fra_yr_for_ulsteinvik_ulsteinvik"
+DEFAULT_SUN = "sun.sun"
+
+URL_BASE = "/aurora_borealis"
+CARD_FILE = "aurora-borealis-card.js"
+PANEL_FILE = "aurora-panel.js"
+PANEL_URL = "nordlicht"

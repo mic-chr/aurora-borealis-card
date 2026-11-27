@@ -1,0 +1,12 @@
+{
+  "domain": "aurora_borealis",
+  "name": "Aurora Borealis",
+  "codeowners": ["@mic-chr"],
+  "config_flow": true,
+  "dependencies": ["http", "frontend"],
+  "documentation": "https://github.com/mic-chr/aurora-borealis-card",
+  "issue_tracker": "https://github.com/mic-chr/aurora-borealis-card/issues",
+  "iot_class": "cloud_polling",
+  "requirements": [],
+  "version": "2.1.0"
+}

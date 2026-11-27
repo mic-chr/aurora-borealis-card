@@ -1,4 +1,5 @@
 {
-  "name": "Aurora Borealis Card",
-  "render_readme": true
+  "name": "Aurora Borealis",
+  "render_readme": true,
+  "homeassistant": "2024.11.0"
 }

@@ -1,3 +1,18 @@
+# Aurora Borealis · Nordlicht für Home Assistant
+
+## Installation per HACS (alles in einem Schritt · alt i ett)
+
+1. HACS → ⋮ → *Benutzerdefinierte Repositories* → `https://github.com/mic-chr/aurora-borealis-card`, Kategorie **Integration** → Herunterladen → HA neu starten.
+2. Einstellungen → Geräte & Dienste → *Integration hinzufügen* → **Aurora Borealis** (NOAA-Aurora-Sensor, Wetter-Entität und Sonne wählen).
+3. Fertig: Sensoren (`sensor.aurora_kp_echtzeit`, `…_bz`, `…_bt`, `…_sonnenwind_geschwindigkeit`, `…_kp_max_24h`, `…_nordlicht_chance`, `binary_sensor.aurora_bz_suedwaerts`), die Karte `custom:aurora-borealis-card` (ohne manuelle Ressource) und ein eigenes Dashboard **„Nordlicht"** in der Seitenleiste sind da. Browser-Cache leeren (Strg+F5).
+
+**NB:** Samme steg – kategori *Integration*, start HA på nytt, legg til «Aurora Borealis» under Enheter og tjenester. Sensorer, kort og eget dashbord «Nordlicht» i sidemenyen følger med.
+**EN:** Same steps – category *Integration*, restart HA, add “Aurora Borealis” under Devices & services. Sensors, the card and an own “Nordlicht” sidebar dashboard are included.
+
+Die manuellen Varianten (nur Karte, YAML-Paket, YAML-Dashboard) unten funktionieren weiterhin. Nach Änderungen an `aurora-borealis-card.js` `scripts/sync.sh` ausführen.
+
+---
+
 # Aurora Borealis Card 🌌
 
 **DE** · Animiertes Nordlicht-Dashboard für Home Assistant (voreingestellt: Ulsteinvik).
