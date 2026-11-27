@@ -1,0 +1,93 @@
+# Eigenes Sensor-Dashboard: Nordlicht · Sensoren / Sensorer / Sensors
+# DE: Neues Dashboard anlegen (Einstellungen → Dashboards), ⋮ → Rohkonfigurationseditor, Inhalt einfügen.
+#     Voraussetzung: packages/aurora_sensors.yaml ist aktiv.
+title: Nordlicht Sensoren
+views:
+  - title: Sensoren
+    path: nordlicht-sensoren
+    icon: mdi:chart-line
+    type: sections
+    max_columns: 4
+    sections:
+      - type: grid
+        column_span: 4
+        cards:
+          - type: heading
+            heading: Live-Werte
+            icon: mdi:satellite-variant
+          - type: tile
+            entity: sensor.aurora_nordlicht_chance
+            name: Sichtchance
+            vertical: true
+            features_position: bottom
+          - type: tile
+            entity: sensor.aurora_aurora_visibility_synlighet
+            name: Aurora-Wahrscheinlichkeit
+            vertical: true
+          - type: tile
+            entity: sensor.aurora_kp_echtzeit
+            name: Kp (Echtzeit)
+            vertical: true
+          - type: tile
+            entity: sensor.aurora_kp_max_24h
+            name: Kp max. 24 h
+            vertical: true
+          - type: tile
+            entity: sensor.aurora_bz
+            name: Bz
+            vertical: true
+          - type: tile
+            entity: binary_sensor.aurora_bz_suedwaerts
+            name: Bz südwärts
+            vertical: true
+          - type: tile
+            entity: sensor.aurora_sonnenwind_geschwindigkeit
+            name: Sonnenwind
+            vertical: true
+          - type: tile
+            entity: sensor.aurora_bt
+            name: Bt
+            vertical: true
+      - type: grid
+        column_span: 2
+        cards:
+          - type: heading
+            heading: Kp-Index & Aktivität (48 h)
+          - type: history-graph
+            hours_to_show: 48
+            entities:
+              - sensor.aurora_kp_echtzeit
+              - sensor.aurora_kp_max_24h
+          - type: history-graph
+            hours_to_show: 48
+            entities:
+              - sensor.aurora_aurora_visibility_synlighet
+              - sensor.aurora_nordlicht_chance
+      - type: grid
+        column_span: 2
+        cards:
+          - type: heading
+            heading: Sonnenwind & Magnetfeld (24 h)
+          - type: history-graph
+            hours_to_show: 24
+            entities:
+              - sensor.aurora_bz
+              - sensor.aurora_bt
+          - type: history-graph
+            hours_to_show: 24
+            entities:
+              - sensor.aurora_sonnenwind_geschwindigkeit
+  - title: Karte
+    path: nordlicht-karte
+    icon: mdi:weather-night
+    type: sections
+    max_columns: 4
+    sections:
+      - type: grid
+        column_span: 4
+        cards:
+          - type: custom:aurora-borealis-card
+            kp_entity: sensor.aurora_kp_echtzeit
+            bz_entity: sensor.aurora_bz
+            speed_entity: sensor.aurora_sonnenwind_geschwindigkeit
+            map_hours: 12

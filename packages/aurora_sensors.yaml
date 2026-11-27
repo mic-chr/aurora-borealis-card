@@ -1,0 +1,113 @@
+# Aurora-Sensoren (NOAA SWPC) als echte Home-Assistant-Sensoren
+# DE: Datei nach /config/packages/aurora_sensors.yaml kopieren und in configuration.yaml aktivieren:
+#       homeassistant:
+#         packages: !include_dir_named packages
+#     Danach YAML neu laden bzw. HA neu starten.
+# NB: Kopier filen til /config/packages/aurora_sensors.yaml og aktiver pakker i configuration.yaml (se over).
+# EN: Copy to /config/packages/aurora_sensors.yaml and enable packages in configuration.yaml (see above).
+#
+# Entitäten: sensor.aurora_kp_echtzeit, sensor.aurora_bz, sensor.aurora_bt,
+#            sensor.aurora_sonnenwind_geschwindigkeit, sensor.aurora_kp_max_24h,
+#            binary_sensor.aurora_bz_suedwaerts, sensor.aurora_nordlicht_chance
+
+rest:
+  # --- Kp-Index in Echtzeit (1-Minuten-Schätzung) ---
+  - resource: https://services.swpc.noaa.gov/json/planetary_k_index_1m.json
+    scan_interval: 300
+    sensor:
+      - name: "Aurora Kp Echtzeit"
+        unique_id: aurora_kp_echtzeit
+        icon: mdi:magnet-on
+        state_class: measurement
+        value_template: >
+          {% set r = value_json[-1] if value_json is list and value_json | count > 0 else none %}
+          {{ (r.estimated_kp | float(none)) | round(2) if r is not none and r.estimated_kp is defined else none }}
+        json_attributes_path: "$[-1]"
+        json_attributes:
+          - time_tag
+          - kp_index
+
+  # --- Interplanetares Magnetfeld (Bz/Bt) ---
+  - resource: https://services.swpc.noaa.gov/products/summary/solar-wind-mag-field.json
+    scan_interval: 120
+    sensor:
+      - name: "Aurora Bz"
+        unique_id: aurora_bz
+        unit_of_measurement: nT
+        icon: mdi:compass-outline
+        state_class: measurement
+        value_template: >
+          {% set r = value_json[-1] if value_json is list else value_json %}
+          {{ r.bz_gsm | float(none) }}
+        json_attributes_path: "$[-1]"
+        json_attributes:
+          - time_tag
+      - name: "Aurora Bt"
+        unique_id: aurora_bt
+        unit_of_measurement: nT
+        icon: mdi:magnet
+        state_class: measurement
+        value_template: >
+          {% set r = value_json[-1] if value_json is list else value_json %}
+          {{ r.bt | float(none) }}
+
+  # --- Sonnenwind-Geschwindigkeit ---
+  - resource: https://services.swpc.noaa.gov/products/summary/solar-wind-speed.json
+    scan_interval: 120
+    sensor:
+      - name: "Aurora Sonnenwind Geschwindigkeit"
+        unique_id: aurora_sonnenwind_geschwindigkeit
+        unit_of_measurement: km/s
+        icon: mdi:weather-windy
+        state_class: measurement
+        value_template: >
+          {% set r = value_json[-1] if value_json is list else value_json %}
+          {{ r.proton_speed | float(none) }}
+        json_attributes_path: "$[-1]"
+        json_attributes:
+          - time_tag
+
+  # --- Kp-Prognose: höchster Wert der nächsten 24 h ---
+  - resource: https://services.swpc.noaa.gov/products/noaa-planetary-k-index-forecast.json
+    scan_interval: 1800
+    sensor:
+      - name: "Aurora Kp Max 24h"
+        unique_id: aurora_kp_max_24h
+        icon: mdi:chart-bar
+        state_class: measurement
+        value_template: >
+          {% set ns = namespace(m=none) %}
+          {% set now = as_timestamp(utcnow()) %}
+          {% for r in value_json if r is mapping and r.time_tag is defined %}
+            {% set t = as_timestamp(as_datetime(r.time_tag ~ 'Z'), none) %}
+            {% if t is not none and now - 10800 <= t <= now + 86400 and r.kp is defined %}
+              {% set k = r.kp | float(none) %}
+              {% if k is not none and (ns.m is none or k > ns.m) %}{% set ns.m = k %}{% endif %}
+            {% endif %}
+          {% endfor %}
+          {{ ns.m }}
+
+template:
+  - binary_sensor:
+      - name: "Aurora Bz südwärts"
+        unique_id: aurora_bz_suedwaerts
+        icon: mdi:arrow-down-bold
+        # Südwärts gerichtetes Bz (< -3 nT) öffnet das "Tor" zur Magnetosphäre
+        state: "{{ states('sensor.aurora_bz') | float(0) < -3 }}"
+        availability: "{{ states('sensor.aurora_bz') not in ['unknown', 'unavailable'] }}"
+
+  - sensor:
+      - name: "Aurora Nordlicht Chance"
+        unique_id: aurora_nordlicht_chance
+        unit_of_measurement: "%"
+        icon: mdi:aurora
+        state_class: measurement
+        # Sichtbarkeit = Aktivität × klarer Himmel × Dunkelheit (Mond wird in der Karte zusätzlich berücksichtigt)
+        state: >
+          {% set prob = states('sensor.aurora_aurora_visibility_synlighet') | float(0) %}
+          {% set kp = states('sensor.aurora_kp_echtzeit') | float(0) %}
+          {% set act = [prob / 100, 0.9 * ([[(kp - 2) / 6, 0] | max, 1] | min)] | max %}
+          {% set cloud = state_attr('weather.varmelding_fra_yr_for_ulsteinvik_ulsteinvik', 'cloud_coverage') | float(0) %}
+          {% set elev = state_attr('sun.sun', 'elevation') | float(0) %}
+          {% set dark = [[(-6 - elev) / 12, 0] | max, 1] | min %}
+          {{ (act * (1 - cloud / 100) * dark * 100) | round(0) }}

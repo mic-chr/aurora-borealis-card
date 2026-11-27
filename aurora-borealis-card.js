@@ -39,7 +39,7 @@ const I18N = {
     title: 'Nordlicht', chip: 'Nordlicht-Warnung', cap: 'Aurora-Wahrscheinlichkeit (NOAA)',
     chartTitle: 'Kp-Index · Verlauf & 3-Tage-Prognose', mapTitle: 'Aurora-Vorhersage Nordhalbkugel (NOAA OVATION)',
     footer: 'Daten: NOAA SWPC · Home Assistant · Faustregel für {loc}: am Nordhorizont ab etwa Kp 3–4 möglich, über Kopf erst bei starken Stürmen.',
-    mapAlt: 'NOAA Aurora-Vorhersage', loadingForecast: 'Prognose wird von NOAA geladen …', loading: 'wird geladen …', noData: 'keine Daten', now: 'JETZT', block3h: '3-h-Block',
+    mapAlt: 'NOAA Aurora-Vorhersage', loadingForecast: 'Prognose wird von NOAA geladen …', loading: 'wird geladen …', noData: 'keine Daten', now: 'JETZT', block3h: '3-h-Block', play: 'Animation abspielen', pause: 'Pause', live: 'AKTUELL', frames: '{n} Bilder',
     tiles: { score: 'Sicht-Score', kp: 'Kp-Index', bz: 'Bz-Magnetfeld', wind: 'Sonnenwind', clouds: 'Wolken', moon: 'Mond', dark: 'Dunkelheit', weather: 'Wetter' },
     scoreSub: 'Aktivität × klar × dunkel × Mond', stormG: 'Geomagnetischer Sturm {g}', kpCalm: 'Ruhig', kpUnrest: 'Unruhig',
     bzSouth: 'Südwärts – Tor offen ✓', bzSlight: 'Leicht südwärts', bzNorth: 'Nordwärts – eher ruhig', measured: 'Messung {t}',
@@ -63,7 +63,7 @@ const I18N = {
     title: 'Nordlys', chip: 'Nordlysvarsel', cap: 'Nordlys-sannsynlighet (NOAA)',
     chartTitle: 'Kp-indeks · historikk og 3-dagersvarsel', mapTitle: 'Nordlysvarsel for den nordlige halvkule (NOAA OVATION)',
     footer: 'Data: NOAA SWPC · Home Assistant · Tommelfingerregel for {loc}: mot nordhorisonten fra ca. Kp 3–4, rett over hodet først ved sterke stormer.',
-    mapAlt: 'NOAA nordlysvarsel', loadingForecast: 'Varselet lastes fra NOAA …', loading: 'laster …', noData: 'ingen data', now: 'NÅ', block3h: '3-timers blokk',
+    mapAlt: 'NOAA nordlysvarsel', loadingForecast: 'Varselet lastes fra NOAA …', loading: 'laster …', noData: 'ingen data', now: 'NÅ', block3h: '3-timers blokk', play: 'Spill av animasjon', pause: 'Pause', live: 'NÅ', frames: '{n} bilder',
     tiles: { score: 'Siktscore', kp: 'Kp-indeks', bz: 'Bz-magnetfelt', wind: 'Solvind', clouds: 'Skyer', moon: 'Måne', dark: 'Mørke', weather: 'Vær' },
     scoreSub: 'Aktivitet × klart × mørkt × måne', stormG: 'Geomagnetisk storm {g}', kpCalm: 'Rolig', kpUnrest: 'Urolig',
     bzSouth: 'Sørover – porten er åpen ✓', bzSlight: 'Svakt sørover', bzNorth: 'Nordover – ganske rolig', measured: 'Målt {t}',
@@ -87,7 +87,7 @@ const I18N = {
     title: 'Northern lights', chip: 'Aurora alert', cap: 'Aurora probability (NOAA)',
     chartTitle: 'Kp index · history & 3-day forecast', mapTitle: 'Aurora forecast, northern hemisphere (NOAA OVATION)',
     footer: 'Data: NOAA SWPC · Home Assistant · Rule of thumb for {loc}: on the northern horizon from about Kp 3–4, overhead only in strong storms.',
-    mapAlt: 'NOAA aurora forecast', loadingForecast: 'Loading forecast from NOAA …', loading: 'loading …', noData: 'no data', now: 'NOW', block3h: '3-h block',
+    mapAlt: 'NOAA aurora forecast', loadingForecast: 'Loading forecast from NOAA …', loading: 'loading …', noData: 'no data', now: 'NOW', block3h: '3-h block', play: 'Play animation', pause: 'Pause', live: 'LATEST', frames: '{n} frames',
     tiles: { score: 'View score', kp: 'Kp index', bz: 'Bz field', wind: 'Solar wind', clouds: 'Clouds', moon: 'Moon', dark: 'Darkness', weather: 'Weather' },
     scoreSub: 'Activity × clear × dark × moon', stormG: 'Geomagnetic storm {g}', kpCalm: 'Quiet', kpUnrest: 'Unsettled',
     bzSouth: 'Southward – gate open ✓', bzSlight: 'Slightly southward', bzNorth: 'Northward – rather quiet', measured: 'Measured {t}',
@@ -177,6 +177,9 @@ class AuroraBorealisCard extends HTMLElement {
         show_map: true,
         show_footer: true,
         show_clock: true,
+        map_hours: 12, // length of the OVATION animation
+        map_step: 15, // minutes between animation frames (NOAA publishes every 5)
+        map_autoplay: false,
         aurora_entity: 'sensor.aurora_aurora_visibility_synlighet',
         aurora_alert_entity: 'binary_sensor.aurora_aurora_visibility_synlighetsvarsel',
         weather_entity: 'weather.varmelding_fra_yr_for_ulsteinvik_ulsteinvik',
@@ -257,6 +260,14 @@ class AuroraBorealisCard extends HTMLElement {
         svg text { font-family:inherit; }
         .kp { overflow-x:auto; }
         .mapwrap { display:none; }
+        .map { position:relative; }
+        .mctl { position:absolute; left:0; right:0; bottom:0; display:none; align-items:center; gap:10px; padding:26px 12px 10px;
+          background:linear-gradient(to top, rgba(0,0,0,.78), rgba(0,0,0,0)); }
+        .map.anim .mctl { display:flex; }
+        .mplay { all:unset; cursor:pointer; width:32px; height:32px; border-radius:50%; background:rgba(255,255,255,.18); display:grid; place-items:center; font-size:12px; flex:none; }
+        .mplay:hover { background:rgba(255,255,255,.3); }
+        .mrange { flex:1; min-width:0; accent-color:#46e6a0; }
+        .mtime { font-size:12px; font-variant-numeric:tabular-nums; text-align:right; opacity:.92; white-space:nowrap; }
         .map { display:none; margin-top:2px; border-radius:14px; overflow:hidden; border:1px solid rgba(255,255,255,.08); background:#000; }
         .map img { display:block; width:100%; max-height:420px; object-fit:contain; }
         .foot { padding:0 16px 14px; font-size:11px; opacity:.45; }
@@ -289,7 +300,7 @@ class AuroraBorealisCard extends HTMLElement {
         <div class="grid"></div>
         <div class="lower">
           <div class="section chartwrap"><h3 class="chartTitle"></h3><div class="kp"></div></div>
-          <div class="section mapwrap"><h3 class="mapTitle"></h3><div class="map"><img loading="lazy"></div></div>
+          <div class="section mapwrap"><h3 class="mapTitle"></h3><div class="map"><img><div class="mctl"><button class="mplay" type="button">▶</button><input class="mrange" type="range" min="0" max="0" value="0"><span class="mtime"></span></div></div></div>
         </div>
         <div class="foot"></div>
       </ha-card>`;
@@ -298,7 +309,7 @@ class AuroraBorealisCard extends HTMLElement {
       hero: $('.hero'), canvas: $('canvas'), title: $('.title'), clock: $('.clock'), chip: $('.chip'), cap: $('.cap'),
       pct: $('.pct'), label: $('.vt .label'), sub: $('.vt .sub'), grid: $('.grid'), kp: $('.kp'), lower: $('.lower'),
       chartwrap: $('.chartwrap'), chartTitle: $('.chartTitle'), mapTitle: $('.mapTitle'),
-      map: $('.map'), mapImg: $('.map img'), mapwrap: $('.mapwrap'), foot: $('.foot'),
+      map: $('.map'), mapImg: $('.map img'), mplay: $('.mplay'), mrange: $('.mrange'), mtime: $('.mtime'), mapwrap: $('.mapwrap'), foot: $('.foot'),
     };
     this._root.addEventListener('click', (ev) => this._onClick(ev));
     this._ctx = this._el.canvas.getContext('2d');
@@ -315,8 +326,13 @@ class AuroraBorealisCard extends HTMLElement {
     this._tz = 'Europe/Oslo';
     this._reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     this._loop = this._loop.bind(this);
-    this._el.mapImg.onerror = () => { this._el.map.style.display = 'none'; this._el.mapwrap.style.display = 'none'; this._updateLower(); };
+    this._el.mapImg.onerror = () => {
+      if (this._mapMode === 'anim') return;
+      this._mapOk = false; this._el.map.style.display = 'none'; this._el.mapwrap.style.display = 'none'; this._updateLower();
+    };
     this._el.mapImg.onload = () => { this._el.map.style.display = 'block'; this._mapOk = true; this._updateLower(); };
+    this._el.mplay.addEventListener('click', () => this._toggleMap());
+    this._el.mrange.addEventListener('input', () => this._scrubMap());
   }
 
   _applyLang() {
@@ -329,6 +345,8 @@ class AuroraBorealisCard extends HTMLElement {
     e.chartTitle.textContent = L.chartTitle;
     e.mapTitle.textContent = L.mapTitle;
     e.mapImg.alt = L.mapAlt;
+    e.mplay.setAttribute('aria-label', L.play);
+    e.mplay.title = L.play;
     e.foot.textContent = tpl(L.footer, { loc: c.location });
     e.foot.style.display = c.show_footer === false ? 'none' : '';
     e.clock.style.display = c.show_clock === false ? 'none' : '';
@@ -373,6 +391,7 @@ class AuroraBorealisCard extends HTMLElement {
   disconnectedCallback() {
     cancelAnimationFrame(this._raf);
     clearInterval(this._timer);
+    this._stopMap();
     this._fetchKey = null;
     this._ro && this._ro.disconnect();
     this._io && this._io.disconnect();
@@ -447,9 +466,126 @@ class AuroraBorealisCard extends HTMLElement {
     this._timer = setInterval(() => this._fetchNoaa(), Math.max(2, this._cfg.refresh_minutes) * 60000);
   }
 
+  /* ---------- OVATION map: latest frame + 12 h animation ---------- */
+  _frameUrl(t) {
+    const d = new Date(t), p = (n) => String(n).padStart(2, '0');
+    return `${NOAA}/images/animations/ovation/north/aurora_N_${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())}_${p(d.getUTCHours())}${p(d.getUTCMinutes())}.jpg`;
+  }
+
+  _probe(url, ms = 8000) {
+    return new Promise((resolve) => {
+      const im = new Image();
+      const to = setTimeout(() => { im.onload = im.onerror = null; resolve(null); }, ms);
+      im.onload = () => { clearTimeout(to); resolve(im); };
+      im.onerror = () => { clearTimeout(to); resolve(null); };
+      im.src = url;
+    });
+  }
+
   _setMap() {
-    if (this._cfg.show_map === false) return;
-    this._el.mapImg.src = `${NOAA}/images/aurora-forecast-northern-hemisphere.jpg?_=${Math.floor(Date.now() / 600000)}`;
+    if (this._cfg.show_map === false || this._mapPlaying) return;
+    this._initMap();
+  }
+
+  async _initMap() {
+    const tok = (this._mapTok = (this._mapTok || 0) + 1);
+    const step5 = 300000, base = Math.floor(Date.now() / step5) * step5;
+    const tries = await Promise.all(Array.from({ length: 8 }, (_, i) => base - i * step5).map(async (t) => ({ t, im: await this._probe(this._frameUrl(t)) })));
+    if (tok !== this._mapTok) return;
+    const latest = tries.find((x) => x.im);
+    if (latest) {
+      this._mapMode = 'anim';
+      this._mapLatest = latest.t;
+      this._mapFrames = null;
+      this._el.map.classList.add('anim');
+      this._el.mapImg.src = this._frameUrl(latest.t);
+      this._el.mrange.max = 0; this._el.mrange.value = 0;
+      this._el.mtime.textContent = this._frameLabel(latest.t, true);
+      if (this._cfg.map_autoplay) this._toggleMap();
+    } else {
+      // animation folder not reachable: fall back to NOAA's static forecast picture
+      this._mapMode = 'static';
+      this._el.map.classList.remove('anim');
+      this._el.mapImg.src = `${NOAA}/images/aurora-forecast-northern-hemisphere.jpg?_=${Math.floor(Date.now() / 600000)}`;
+    }
+  }
+
+  _frameLabel(t, live) {
+    const s = new Date(t).toLocaleString(this._L.locale, { weekday: 'short', hour: '2-digit', minute: '2-digit', timeZone: this._tz });
+    return live ? `${s} · ${this._L.live}` : s;
+  }
+
+  async _loadFrames() {
+    const L = this._L;
+    const stepMs = Math.max(5, this._cfg.map_step) * 60000, hours = clamp(this._cfg.map_hours, 1, 24);
+    const end = this._mapLatest, targets = [];
+    for (let t = end - hours * 3600000; t <= end; t += stepMs) targets.push(t);
+    const frames = new Array(targets.length).fill(null);
+    let next = 0, done = 0;
+    const worker = async () => {
+      while (next < targets.length) {
+        const i = next++, t = targets[i];
+        for (const off of [0, -60000, 60000, -120000, 120000]) {
+          const im = await this._probe(this._frameUrl(t + off), 6000);
+          if (im) { frames[i] = { t: t + off, src: im.src, im }; break; }
+        }
+        done++;
+        if (this._mapPlaying === false) return;
+        this._el.mtime.textContent = `${done}/${targets.length}`;
+      }
+    };
+    await Promise.all(Array.from({ length: 6 }, worker));
+    this._mapFrames = frames.filter(Boolean);
+    if (this._mapFrames.length < 3) { this._mapFrames = null; return false; }
+    this._el.mrange.max = this._mapFrames.length - 1;
+    this._el.mplay.title = tpl(L.frames, { n: this._mapFrames.length });
+    return true;
+  }
+
+  _showFrame(i) {
+    const f = this._mapFrames && this._mapFrames[i];
+    if (!f) return;
+    this._mapIdx = i;
+    this._el.mapImg.src = f.src;
+    this._el.mrange.value = i;
+    this._el.mtime.textContent = this._frameLabel(f.t, i === this._mapFrames.length - 1);
+  }
+
+  async _toggleMap() {
+    if (this._mapPlaying) { this._stopMap(); return; }
+    this._mapPlaying = true;
+    this._el.mplay.textContent = '❚❚';
+    this._el.mplay.setAttribute('aria-label', this._L.pause);
+    if (!this._mapFrames) {
+      const ok = await this._loadFrames();
+      if (!this._mapPlaying) return;
+      if (!ok) { this._stopMap(); this._el.mtime.textContent = this._L.noData; return; }
+    }
+    let i = this._mapFrames.length > 1 && this._mapIdx === this._mapFrames.length - 1 ? 0 : this._mapIdx || 0;
+    let hold = 0;
+    this._showFrame(i);
+    clearInterval(this._mapTimer);
+    this._mapTimer = setInterval(() => {
+      if (hold > 0) { hold--; return; }
+      i = (i + 1) % this._mapFrames.length;
+      if (i === this._mapFrames.length - 1) hold = 5;
+      this._showFrame(i);
+    }, 220);
+  }
+
+  _stopMap() {
+    clearInterval(this._mapTimer);
+    this._mapPlaying = false;
+    if (this._el && this._el.mplay) {
+      this._el.mplay.textContent = '▶';
+      this._el.mplay.setAttribute('aria-label', this._L.play);
+    }
+  }
+
+  _scrubMap() {
+    if (!this._mapFrames) return;
+    this._stopMap();
+    this._showFrame(parseInt(this._el.mrange.value, 10) || 0);
   }
 
   async _fetchNoaa() {

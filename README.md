@@ -65,3 +65,17 @@ Tiles are clickable: Home Assistant entities open the more-info dialog with hist
 - `aurora-dashboard.yaml` – ready-made dashboard.
 
 Data: NOAA SWPC, Home Assistant. MIT license.
+
+
+---
+
+## Sensoren & eigenes Dashboard · Sensorer og eget dashbord · Sensors & own dashboard
+
+**DE:** `packages/aurora_sensors.yaml` legt echte HA-Sensoren aus NOAA-Daten an (Kp Echtzeit, Kp max. 24 h, Bz, Bt, Sonnenwind, „Bz südwärts", Sichtchance). Datei nach `/config/packages/` kopieren, in `configuration.yaml` `homeassistant: packages: !include_dir_named packages` aktivieren, HA neu starten. `aurora-sensors-dashboard.yaml` ist ein separates Dashboard (Tab „Sensoren" mit Kacheln/Verläufen, Tab „Karte" mit der Karte, die diese Sensoren per `kp_entity`/`bz_entity`/`speed_entity` nutzt).
+
+**NB:** `packages/aurora_sensors.yaml` lager ekte HA-sensorer fra NOAA-data. Kopier til `/config/packages/`, aktiver pakker i `configuration.yaml` og start HA på nytt. `aurora-sensors-dashboard.yaml` er et eget dashbord.
+
+**EN:** `packages/aurora_sensors.yaml` creates real HA sensors from NOAA data. Copy it to `/config/packages/`, enable packages in `configuration.yaml`, restart HA. `aurora-sensors-dashboard.yaml` is a separate dashboard.
+
+### Karte: 12-h-Animation (NOAA OVATION)
+Optionen: `map_hours` (1–24, Standard 12), `map_step` (Minuten zwischen Bildern, Standard 15), `map_autoplay` (Standard false). Play/Pause und Slider unter der Karte; ist der Animationsordner nicht erreichbar, zeigt die Karte das statische NOAA-Bild.
