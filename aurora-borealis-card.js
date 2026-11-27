@@ -39,7 +39,7 @@ const I18N = {
     title: 'Nordlicht', chip: 'Nordlicht-Warnung', cap: 'Aurora-Wahrscheinlichkeit (NOAA)',
     chartTitle: 'Kp-Index · Verlauf & 3-Tage-Prognose', mapTitle: 'Aurora-Vorhersage Nordhalbkugel (NOAA OVATION)',
     footer: 'Daten: NOAA SWPC · Home Assistant · Faustregel für {loc}: am Nordhorizont ab etwa Kp 3–4 möglich, über Kopf erst bei starken Stürmen.',
-    mapAlt: 'NOAA Aurora-Vorhersage', loadingForecast: 'Prognose wird von NOAA geladen …', loading: 'wird geladen …', noData: 'keine Daten', now: 'JETZT',
+    mapAlt: 'NOAA Aurora-Vorhersage', loadingForecast: 'Prognose wird von NOAA geladen …', loading: 'wird geladen …', noData: 'keine Daten', now: 'JETZT', realtime: 'Echtzeit',
     tiles: { score: 'Sicht-Score', kp: 'Kp-Index', bz: 'Bz-Magnetfeld', wind: 'Sonnenwind', clouds: 'Wolken', moon: 'Mond', dark: 'Dunkelheit', weather: 'Wetter' },
     scoreSub: 'Aktivität × klar × dunkel × Mond', stormG: 'Geomagnetischer Sturm {g}', kpCalm: 'Ruhig', kpUnrest: 'Unruhig',
     bzSouth: 'Südwärts – Tor offen ✓', bzSlight: 'Leicht südwärts', bzNorth: 'Nordwärts – eher ruhig', measured: 'Messung {t}',
@@ -63,7 +63,7 @@ const I18N = {
     title: 'Nordlys', chip: 'Nordlysvarsel', cap: 'Nordlys-sannsynlighet (NOAA)',
     chartTitle: 'Kp-indeks · historikk og 3-dagersvarsel', mapTitle: 'Nordlysvarsel for den nordlige halvkule (NOAA OVATION)',
     footer: 'Data: NOAA SWPC · Home Assistant · Tommelfingerregel for {loc}: mot nordhorisonten fra ca. Kp 3–4, rett over hodet først ved sterke stormer.',
-    mapAlt: 'NOAA nordlysvarsel', loadingForecast: 'Varselet lastes fra NOAA …', loading: 'laster …', noData: 'ingen data', now: 'NÅ',
+    mapAlt: 'NOAA nordlysvarsel', loadingForecast: 'Varselet lastes fra NOAA …', loading: 'laster …', noData: 'ingen data', now: 'NÅ', realtime: 'Sanntid',
     tiles: { score: 'Siktscore', kp: 'Kp-indeks', bz: 'Bz-magnetfelt', wind: 'Solvind', clouds: 'Skyer', moon: 'Måne', dark: 'Mørke', weather: 'Vær' },
     scoreSub: 'Aktivitet × klart × mørkt × måne', stormG: 'Geomagnetisk storm {g}', kpCalm: 'Rolig', kpUnrest: 'Urolig',
     bzSouth: 'Sørover – porten er åpen ✓', bzSlight: 'Svakt sørover', bzNorth: 'Nordover – ganske rolig', measured: 'Målt {t}',
@@ -87,7 +87,7 @@ const I18N = {
     title: 'Northern lights', chip: 'Aurora alert', cap: 'Aurora probability (NOAA)',
     chartTitle: 'Kp index · history & 3-day forecast', mapTitle: 'Aurora forecast, northern hemisphere (NOAA OVATION)',
     footer: 'Data: NOAA SWPC · Home Assistant · Rule of thumb for {loc}: on the northern horizon from about Kp 3–4, overhead only in strong storms.',
-    mapAlt: 'NOAA aurora forecast', loadingForecast: 'Loading forecast from NOAA …', loading: 'loading …', noData: 'no data', now: 'NOW',
+    mapAlt: 'NOAA aurora forecast', loadingForecast: 'Loading forecast from NOAA …', loading: 'loading …', noData: 'no data', now: 'NOW', realtime: 'Live',
     tiles: { score: 'View score', kp: 'Kp index', bz: 'Bz field', wind: 'Solar wind', clouds: 'Clouds', moon: 'Moon', dark: 'Darkness', weather: 'Weather' },
     scoreSub: 'Activity × clear × dark × moon', stormG: 'Geomagnetic storm {g}', kpCalm: 'Quiet', kpUnrest: 'Unsettled',
     bzSouth: 'Southward – gate open ✓', bzSlight: 'Slightly southward', bzNorth: 'Northward – rather quiet', measured: 'Measured {t}',
@@ -435,7 +435,7 @@ class AuroraBorealisCard extends HTMLElement {
     const now = Date.now();
     const vals = [2.3, 3, 3.7, 4.3, 5.3, 6.3, 6.7, 5.7, 5, 4.3, 3.7, 3.3, 3, 2.7, 3, 2.3, 2, 2.3, 2, 1.7, 2, 2.3, 2, 1.7, 2, 2.3];
     d.kpSeries = vals.map((v, i) => ({ t: new Date(Math.floor(now / 10800000) * 10800000 + (i - 6) * 10800000), kp: v, kind: i < 7 ? 'observed' : 'predicted' }));
-    d.kp = 6.3; d.bz = -11.4; d.speed = 642; d.speedAt = new Date();
+    d.kp = 6.3; d.kpRt = 5.7; d.bz = -11.4; d.speed = 642; d.speedAt = new Date();
     d.kpEntity = d.bzEntity = d.speedEntity = null;
   }
 
@@ -462,11 +462,12 @@ class AuroraBorealisCard extends HTMLElement {
       if (!r.ok) throw new Error(p + ' ' + r.status);
       return r.json();
     };
-    const [fc, kp, mag, spd] = await Promise.allSettled([
+    const [fc, kp, mag, spd, rt] = await Promise.allSettled([
       get('/products/noaa-planetary-k-index-forecast.json'),
       get('/products/noaa-planetary-k-index.json'),
       get('/products/summary/solar-wind-mag-field.json'),
       get('/products/summary/solar-wind-speed.json'),
+      get('/json/planetary_k_index_1m.json'),
     ]);
     const d = this._d;
     const last = (rows, key) => {
@@ -479,12 +480,23 @@ class AuroraBorealisCard extends HTMLElement {
       })).filter((r) => r.t && r.kp !== null);
       const now = Date.now();
       d.kpSeries = rows.filter((r) => r.t.getTime() > now - 21 * 3600000 && r.t.getTime() < now + 66 * 3600000);
-      const act = rows.filter((r) => r.kind !== 'predicted' && r.t.getTime() <= now + 3600000);
-      if (act.length) d.kp = act[act.length - 1].kp;
+      // the 3-hour interval that contains "now" (time_tag = start of the interval)
+      const cur = rows.find((r) => r.t.getTime() <= now && now < r.t.getTime() + 10800000);
+      if (cur) { d.kp = cur.kp; d.kpBin = cur.t; d.kpKind = cur.kind; }
+      else {
+        const act = rows.filter((r) => r.kind !== 'predicted' && r.t.getTime() <= now);
+        if (act.length) { d.kp = act[act.length - 1].kp; d.kpBin = act[act.length - 1].t; d.kpKind = act[act.length - 1].kind; }
+      }
     }
     if (d.kp === undefined && kp.status === 'fulfilled') {
       const rows = rowsToObjects(kp.value);
       d.kp = last(rows, 'kp_index') ?? last(rows, 'kp');
+    }
+    // 1-minute NOAA estimate (real time), file is ascending: take the last entry
+    if (rt.status === 'fulfilled') {
+      const rows = rowsToObjects(rt.value);
+      const r = rows[rows.length - 1] || {};
+      d.kpRt = num(r.estimated_kp); d.kpRtAt = parseTime(r.time_tag);
     }
     // summary files: array with exactly one object {bz_gsm, bt, time_tag} / {proton_speed, time_tag}
     if (mag.status === 'fulfilled') {
@@ -629,7 +641,8 @@ class AuroraBorealisCard extends HTMLElement {
     defs.kp = () => {
       const kp = this._kp(), g = kp === null ? null : gScale(kp);
       return this._tile(T.kp, kp === null ? '–' : this._n(kp, 1), '',
-        g ? tpl(L.stormG, { g }) : kp === null ? pend : kp >= 4 ? L.kpUnrest : L.kpCalm,
+        (g ? tpl(L.stormG, { g }) : kp === null ? pend : kp >= 4 ? L.kpUnrest : L.kpCalm)
+          + (kp !== null && d.kpRt !== null && d.kpRt !== undefined && d.kpEntity === null ? ` · ${L.realtime} ${this._n(d.kpRt, 1)}` : ''),
         kp === null ? '#7a8aa5' : kpColor(kp), '',
         c.kp_entity ? this._tgt(c.kp_entity) : 'url:https://www.swpc.noaa.gov/products/planetary-k-index');
     };
